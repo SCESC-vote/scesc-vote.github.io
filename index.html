@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Second Choice ESC – Vote</title>
+<style>
+  :root{
+    --paper:#EDF0FF; --surface:#FFFFFF; --ink:#11133D; --soft:#5A5E8C; --line:#11133D;
+    --cobalt:#2E46FF; --cobalt-soft:#DDE2FF; --sun:#FFD23F; --pink:#FF6FA0; --mint:#3DDC97;
+    --danger:#E5384F;
+  }
+  *{box-sizing:border-box}
+  html{background:var(--paper)}
+  body{margin:0;font-family:"Bricolage Grotesque",system-ui,sans-serif;color:var(--ink);line-height:1.45;-webkit-font-smoothing:antialiased;
+    background-image:radial-gradient(var(--cobalt-soft) 1.2px, transparent 1.3px);background-size:22px 22px;min-height:100vh}
+  .wrap{max-width:700px;margin:0 auto;padding:22px 16px 80px}
+  :focus-visible{outline:3px solid var(--cobalt);outline-offset:2px}
+  button{font:inherit;cursor:pointer;border:none;background:none;color:inherit}
+  button:disabled{opacity:.5;cursor:default}
+
+  /* Brand bar */
+  .brand{display:flex;align-items:center;gap:10px;margin-bottom:26px}
+  .brand-mark{width:34px;height:34px;border-radius:50%;background:var(--sun);border:2.5px solid var(--ink);display:grid;place-items:center;font-weight:800;font-size:18px;transform:rotate(-8deg)}
+  .brand b{font-size:19px;font-weight:800;letter-spacing:-.02em}
+
+  /* Hero */
+  .hero{margin:0 0 22px}
+  .hero h1{font-size:clamp(40px,11vw,64px);line-height:.95;margin:0;font-weight:800;letter-spacing:-.04em;font-stretch:90%}
+  .hero p{margin:10px 0 0;font-size:17px;color:var(--soft)}
+  .hero .actions{margin-top:18px}
+
+  /* Buttons */
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:13px 22px;border-radius:999px;font-weight:700;font-size:16px;border:2.5px solid var(--ink);box-shadow:3px 3px 0 var(--ink);transition:transform .08s, box-shadow .08s}
+  .btn:active:not(:disabled){transform:translate(3px,3px);box-shadow:0 0 0 var(--ink)}
+  .btn-sun{background:var(--sun)}
+  .btn-cobalt{background:var(--cobalt);color:#fff}
+  .btn-white{background:var(--surface)}
+  .btn-danger{background:var(--danger);color:#fff}
+  .btn-block{width:100%}
+  .link{font-weight:600;color:var(--soft);padding:6px 0;font-size:15px}
+  .link:hover{color:var(--ink)}
+  .back{margin-bottom:14px;display:inline-block}
+
+  /* Panels */
+  .panel{background:var(--surface);border:2.5px solid var(--ink);border-radius:22px;padding:20px;margin-bottom:16px;box-shadow:5px 5px 0 var(--ink)}
+  .panel.flat{box-shadow:none;border-width:2px}
+  h2{font-size:28px;line-height:1.05;margin:0;font-weight:800;letter-spacing:-.03em}
+  h3{font-size:18px;margin:0;font-weight:700;letter-spacing:-.01em;line-height:1.25}
+  .soft{color:var(--soft)} .small{font-size:14px}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .spread{display:flex;justify-content:space-between;align-items:flex-start;gap:14px}
+
+  /* Survey tickets */
+  .ticket{display:flex;align-items:stretch;background:var(--surface);border:2.5px solid var(--ink);border-radius:20px;margin-bottom:14px;overflow:hidden;cursor:pointer;text-align:left;width:100%;transition:transform .12s, box-shadow .12s;box-shadow:4px 4px 0 var(--ink)}
+  .ticket:hover{transform:translate(-2px,-2px);box-shadow:6px 6px 0 var(--ink)}
+  .ticket .stripe{width:14px;flex:none;border-right:2.5px solid var(--ink)}
+  .ticket .body{flex:1;padding:16px 18px;min-width:0}
+  .ticket .meta{margin-top:6px;font-size:14px;color:var(--soft)}
+  .ticket .num{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 18px;border-left:2.5px dashed var(--ink);min-width:92px}
+  .ticket .num strong{font-size:34px;font-weight:800;line-height:1;letter-spacing:-.03em}
+  .ticket .num span{font-size:12px;color:var(--soft);margin-top:2px}
+
+  .pill{display:inline-block;font-size:13px;font-weight:700;padding:3px 11px;border-radius:999px;border:2px solid var(--ink)}
+  .pill.open{background:var(--mint)}
+  .pill.closed{background:var(--surface);color:var(--soft);border-color:var(--soft)}
+  .pill.done{background:var(--mint)}
+  .pill.todo{background:var(--sun)}
+
+  /* Forms */
+  input[type=text],textarea,select{font:inherit;font-size:16px;width:100%;padding:12px 14px;border:2px solid var(--ink);border-radius:14px;background:var(--surface);color:var(--ink);outline:none}
+  input[type=text]:focus,textarea:focus,select:focus{box-shadow:0 0 0 4px var(--cobalt-soft);border-color:var(--cobalt)}
+  input.title-input{font-size:26px;font-weight:800;letter-spacing:-.02em;border:none;border-bottom:2.5px solid var(--ink);border-radius:0;padding:6px 0;background:transparent}
+  input.title-input:focus{box-shadow:none}
+  textarea{resize:vertical;min-height:64px}
+  label.field{display:block;font-size:14px;font-weight:600;margin:14px 0 6px}
+  .qcard{border:2px solid var(--ink);border-radius:18px;padding:16px;margin-top:16px;background:var(--paper)}
+  .qhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+  .qnum{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--ink);color:#fff;font-weight:800;font-size:14px}
+  .typepick{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+  .typepick button{padding:7px 13px;border-radius:999px;border:2px solid var(--ink);font-weight:600;font-size:14px;background:var(--surface)}
+  .typepick button.on{background:var(--ink);color:#fff}
+  .opt-row{display:flex;gap:8px;margin-top:8px;align-items:center}
+  .opt-row .dot{width:18px;height:18px;border:2px solid var(--ink);border-radius:50%;flex:none;background:var(--surface)}
+  .opt-row .dot.sq{border-radius:5px}
+  .opt-row input{flex:1}
+  .x{width:36px;height:36px;border-radius:50%;flex:none;font-size:18px;color:var(--soft)}
+  .x:hover{background:var(--cobalt-soft);color:var(--ink)}
+  .toggle{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;cursor:pointer;margin-top:12px}
+  .toggle input{accent-color:var(--cobalt);width:18px;height:18px}
+  .addq{width:100%;margin-top:16px;padding:16px;border:2.5px dashed var(--ink);border-radius:18px;font-weight:700;font-size:16px;background:transparent}
+  .addq:hover{background:var(--surface)}
+
+  /* Answering */
+  .qa{margin-bottom:16px}
+  .qa h3{font-size:20px;margin-bottom:4px}
+  .choice{display:flex;align-items:center;gap:12px;padding:13px 14px;border:2px solid var(--ink);border-radius:14px;margin-top:10px;cursor:pointer;background:var(--surface);font-size:16px;font-weight:500;transition:background .1s}
+  .choice:hover{background:var(--paper)}
+  .choice input{position:absolute;opacity:0;pointer-events:none}
+  .choice .key{width:30px;height:30px;flex:none;border:2px solid var(--ink);border-radius:9px;display:grid;place-items:center;font-weight:800;font-size:14px;background:var(--surface)}
+  .choice:has(input:checked){background:var(--sun);box-shadow:3px 3px 0 var(--ink)}
+  .choice:has(input:checked) .key{background:var(--ink);color:var(--sun)}
+  .choice:has(input:focus-visible){outline:3px solid var(--cobalt);outline-offset:2px}
+  .req{color:var(--pink);font-weight:800}
+
+  /* Results */
+  .big{font-size:64px;font-weight:800;line-height:.9;letter-spacing:-.05em}
+  .tabs{display:inline-flex;border:2.5px solid var(--ink);border-radius:999px;padding:3px;background:var(--surface);margin:6px 0 16px}
+  .tabs button{padding:8px 16px;border-radius:999px;font-weight:700;font-size:14px}
+  .tabs button.on{background:var(--ink);color:#fff}
+  .bar-row{margin-top:14px}
+  .bar-label{display:flex;justify-content:space-between;gap:10px;font-size:16px;font-weight:600;margin-bottom:6px}
+  .bar-label .pct{font-weight:800}
+  .bar{height:22px;background:var(--paper);border:2px solid var(--ink);border-radius:8px;overflow:hidden}
+  .bar > i{display:block;height:100%;background:var(--cobalt);border-right:2px solid var(--ink);animation:grow .7s cubic-bezier(.2,.8,.2,1) both}
+  .bar > i.zero{border-right:none}
+  .bar-row.top .bar > i{background:var(--sun)}
+  @keyframes grow{from{width:0!important}}
+  .bubble{background:var(--paper);border:2px solid var(--ink);border-radius:16px 16px 16px 4px;padding:10px 14px;margin-top:10px;font-size:15px}
+  .bubble .who{font-weight:700;font-size:13px;color:var(--soft);display:block;margin-bottom:2px}
+  .person{border-top:2px dashed var(--ink);padding:14px 0}
+  .person:first-child{border-top:none;padding-top:0}
+  .person dl{margin:8px 0 0;display:grid;gap:6px}
+  .person dt{font-size:13px;color:var(--soft)}
+  .person dd{margin:0;font-weight:600}
+  .howto{background:var(--sun);border:2.5px solid var(--ink);border-radius:22px;padding:18px 20px;margin-bottom:16px}
+  .howto ol{margin:8px 0 0;padding-left:20px} .howto li{margin-top:4px}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+  .toolbar .btn{padding:9px 16px;font-size:14px;box-shadow:2px 2px 0 var(--ink)}
+  .err{color:var(--danger);font-weight:600;font-size:15px;margin-top:10px}
+  .empty{text-align:center;padding:34px 20px}
+  .empty .btn{margin-top:14px}
+
+  /* ESC points */
+  .pts-hint{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:10px 0 8px;font-size:15px}
+  .tray{display:flex;flex-wrap:wrap;gap:7px;position:sticky;top:0;z-index:2;background:var(--surface);padding:10px 0 12px;border-bottom:2px dashed var(--ink);margin-bottom:6px}
+  .chip{min-width:42px;height:42px;padding:0 8px;border-radius:12px;border:2.5px solid var(--ink);background:var(--surface);font-weight:800;font-size:17px}
+  .chip.sel{background:var(--sun);box-shadow:3px 3px 0 var(--ink);transform:translate(-1px,-1px)}
+  .chip.used{background:var(--ink);color:#fff;opacity:.35}
+  .chip.used.sel{opacity:1}
+  .crow{display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;border:2px solid var(--ink);border-radius:14px;margin-top:8px;background:var(--surface);font-size:16px;font-weight:600;text-align:left}
+  .crow:hover:not(:disabled){background:var(--paper)}
+  .crow .rn{width:24px;font-size:13px;color:var(--soft);font-weight:700;flex:none}
+  .crow .fl{font-size:24px;line-height:1;flex:none}
+  .crow .nm{flex:1;min-width:0}
+  .crow .pv{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:800;flex:none}
+  .crow.has{background:var(--cobalt-soft)}
+  .crow.has .pv{background:var(--cobalt);color:#fff;border:2.5px solid var(--ink)}
+  .crow.has.twelve .pv{background:var(--sun);color:var(--ink)}
+  .crow:disabled{opacity:.45;border-style:dashed;cursor:default}
+  .crow .tag{font-size:12px;font-weight:700;color:var(--soft)}
+  .sb-row{display:grid;grid-template-columns:28px 30px 1fr auto;align-items:center;gap:8px;padding:9px 0;border-top:2px solid var(--cobalt-soft)}
+  .sb-row:first-of-type{border-top:none}
+  .sb-row .rk{font-weight:800;color:var(--soft)}
+  .sb-row .fl{font-size:22px}
+  .sb-row .nm{font-weight:600;min-width:0}
+  .sb-row .nm small{display:block;font-weight:500;color:var(--soft);font-size:12px}
+  .sb-row .tot{font-weight:800;font-size:20px;min-width:44px;text-align:center;padding:4px 8px;border-radius:10px;border:2px solid var(--ink);background:var(--paper)}
+  .sb-row.lead .tot{background:var(--sun)}
+  .sb-bar{grid-column:2 / 5;height:6px;border-radius:99px;background:var(--paper);overflow:hidden}
+  .sb-bar i{display:block;height:100%;background:var(--cobalt);animation:grow .7s cubic-bezier(.2,.8,.2,1) both}
+
+  /* Thanks */
+  .stamp{width:110px;height:110px;margin:4px auto 14px;border-radius:50%;background:var(--mint);border:3px solid var(--ink);display:grid;place-items:center;font-size:52px;font-weight:800;box-shadow:4px 4px 0 var(--ink);animation:stamp .45s cubic-bezier(.3,1.6,.5,1) both}
+  @keyframes stamp{from{transform:scale(1.8) rotate(-20deg);opacity:0}to{transform:scale(1) rotate(-6deg);opacity:1}}
+  @media (prefers-reduced-motion: reduce){ *{animation:none!important;transition:none!important} }
+  @media (max-width:480px){ .panel{padding:16px} .ticket .num{min-width:76px;padding:0 12px} .ticket .num strong{font-size:28px} }
+</style>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&display=swap" rel="stylesheet">
+</head>
+<body>
+<div class="wrap">
+  <div class="brand"><div class="brand-mark">♥</div><b>Second Choice ESC</b></div>
+  <main id="app"><div class="panel flat soft">Loading…</div></main>
+</div>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js";
+import { getAuth, signInAnonymously, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, onSnapshot, serverTimestamp, writeBatch } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCgeOkFY7wQrN6U3Gj6PHfBsrhNWy1xOX0",
+  authDomain: "second-choice-esc.firebaseapp.com",
+  projectId: "second-choice-esc",
+  storageBucket: "second-choice-esc.firebasestorage.app",
+  messagingSenderId: "334955922985",
+  appId: "1:334955922985:web:ae211c4e40dd88c337fe38"
+};
+const fb = initializeApp(firebaseConfig);
+const auth = getAuth(fb);
+const db = getFirestore(fb);
+
+/* ---------- Shows and countries ---------- */
+const SF1 = ["Romania","Czechia","Albania","Serbia","Portugal","Poland","France","Luxembourg","Moldova","Estonia","Greece","Lithuania","Italy","Denmark","Ukraine","Cyprus","Spain"];
+const SF2 = ["Austria","Germany","Montenegro","Switzerland","Australia","Azerbaijan","Finland","United Kingdom","Croatia","Malta","San Marino","Latvia","Sweden","Armenia","Georgia","Norway","Bulgaria","Belgium"];
+const PRE_FINAL = ["Albania","Poland","Switzerland","Australia","Sweden"];
+const ALL = [...SF1, ...SF2];
+const ORDER = ['sf1','sf2','lmt','final'];
+const JURY_ORDER = ['sf1','sf2','final'];
+const POLLS = {
+  sf1:   { title:'Semi-Final 1', fixed:SF1, locked:["Albania","Poland"], juryFrom:SF1 },
+  sf2:   { title:'Semi-Final 2', fixed:SF2, locked:["Switzerland","Australia","Sweden"], juryFrom:SF2 },
+  lmt:   { title:'LAST FINAL TICKET SHOW', note:'Every country that didn’t qualify gets a second chance. The top 2 make it to the final. Public vote only.' },
+  final: { title:'Grand Final', juryFrom:ALL }
+};
+const DEFAULT_CFG = {
+  status:{ sf1:'open', sf2:'soon', lmt:'soon', final:'soon' },
+  juryStatus:{ sf1:'soon', sf2:'soon', final:'soon' },
+  countries:{ lmt:[], final:[] },
+  visible:{ sf1:true, sf2:true, lmt:false, final:true },
+  home:{ public:true, jury:true, nf:false }
+};
+const STATUS_LABEL = { soon:'Coming soon', open:'Open', closed:'Closed' };
+const POINTS = [12,10,8,7,6,5,4,3,2,1];
+const ISO = {Romania:'RO',Czechia:'CZ',Albania:'AL',Serbia:'RS',Portugal:'PT',Poland:'PL',France:'FR',Luxembourg:'LU',Moldova:'MD',Estonia:'EE',Greece:'GR',Lithuania:'LT',Italy:'IT',Denmark:'DK',Ukraine:'UA',Cyprus:'CY',Spain:'ES',Austria:'AT',Germany:'DE',Montenegro:'ME',Switzerland:'CH',Australia:'AU',Azerbaijan:'AZ',Finland:'FI','United Kingdom':'GB',Croatia:'HR',Malta:'MT','San Marino':'SM',Latvia:'LV',Sweden:'SE',Armenia:'AM',Georgia:'GE',Norway:'NO',Bulgaria:'BG',Belgium:'BE'};
+const STRIPES = { sf1:'var(--cobalt)', sf2:'var(--pink)', lmt:'var(--mint)', final:'var(--sun)' };
+function flag(c){ const k=ISO[c]; return k ? String.fromCodePoint(...[...k].map(ch=>0x1F1E6+ch.charCodeAt(0)-65)) : '🏳️'; }
+function esc(s){return String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function store(k,v){ try{ if(v===undefined) return localStorage.getItem(k); if(v===null) localStorage.removeItem(k); else localStorage.setItem(k,v); }catch(e){ return null; } }
+function joinAnd(a){ return a.length<2 ? a.join('') : a.slice(0,-1).join(', ')+' and '+a[a.length-1]; }
+function keyOf(c){ return c.replace(/ /g,'-'); }
+function cleanCode(s){ return String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,''); }
+
+const app = document.getElementById('app');
+const S = { user:null, ready:false, cfgReady:false, cfg:DEFAULT_CFG, view:'start', poll:null, slots:null, sel:0, myVotes:{},
+  juryCode: store('scesc-jury-code')||'', juryOk:false, juryTaken:[], myJury:{}, jf:null,
+  nf:{items:{}}, nfReady:false, myNF:{}, nfId:null, nfSel:null, nfDraft:null, nfSub:'board', nfVotes:[],
+  admin:false, votes:[], juryVotes:[], hostCode:'', adminTab:'sf1', adminSub:'public', unsub:[], adminErr:null, confirmDel:null, editList:null, msg:null };
+
+/* Poll helpers */
+function cfgGet(group,p){ const v = S.cfg[group] && S.cfg[group][p]; return v===undefined ? DEFAULT_CFG[group][p] : v; }
+const statusOf = p => cfgGet('status',p);
+const juryStatusOf = p => cfgGet('juryStatus',p);
+const isVisible = p => cfgGet('visible',p);
+function countriesOf(p){ return POLLS[p].fixed || (S.cfg.countries && S.cfg.countries[p]) || []; }
+function lockedOf(p){ return POLLS[p].locked || []; }
+function eligibleOf(p, own){ return countriesOf(p).filter(c=>!lockedOf(p).includes(c) && c!==own); }
+function pointsFor(p, own){ return POINTS.slice(0, Math.min(10, eligibleOf(p, own).length)); }
+function isTaken(p,c){ return S.juryTaken.some(t=>t.poll===p && t.country===c); }
+
+/* ---------- Live data everyone can see ---------- */
+onSnapshot(doc(db,'config','polls'), d=>{
+  const c = d.exists() ? d.data() : {};
+  S.cfg = {}; for(const g of Object.keys(DEFAULT_CFG)) S.cfg[g] = {...DEFAULT_CFG[g], ...(c[g]||{})};
+  S.cfgReady = true; render();
+}, ()=>{ S.cfgReady = true; render(); });
+onSnapshot(doc(db,'config','nf'), d=>{ S.nf = d.exists() ? {items:{}, ...d.data()} : {items:{}}; S.nfReady=true; render(); }, ()=>{ S.nfReady=true; render(); });
+onSnapshot(collection(db,'juryTaken'), snap=>{ S.juryTaken = snap.docs.map(d=>d.data()); if(S.view==='jury'||S.view==='juryvote'||S.view==='admin') render(); }, ()=>{});
+
+/* ---------- Routing ---------- */
+function route(){
+  const h = location.hash.replace('#','');
+  S.confirmDel = null; S.msg = null;
+  if(h==='admin') S.view='admin';
+  else if(h==='public') S.view='public';
+  else if(h==='jury') S.view='jury';
+  else if(h==='nf') S.view='nf';
+  else if(h.startsWith('nf-')){ S.view='nfvote'; S.nfId=h.slice(3); S.slots=null; S.editing=false; S.formFor=null; }
+  else if(h.startsWith('jury-') && JURY_ORDER.includes(h.slice(5))){ S.view='juryvote'; S.poll=h.slice(5); S.jf={step:'country', country:null}; S.slots=null; S.formFor=null; }
+  else if(POLLS[h]){ S.view='vote'; S.poll=h; S.slots=null; S.editing=false; S.formFor=null; }
+  else S.view='start';
+  render(); window.scrollTo(0,0);
+}
+window.addEventListener('hashchange', route);
+function go(h){ if(location.hash==='#'+h || (!h && !location.hash)) route(); else location.hash = h; }
+
+/* ---------- Auth ---------- */
+onAuthStateChanged(auth, async user=>{
+  S.user = user;
+  if(!user){ try{ await signInAnonymously(auth); }catch(e){ S.authErr = e.code || 'auth'; S.ready = true; render(); } return; }
+  S.admin = !user.isAnonymous;
+  await Promise.all([loadMine(), checkJuryCode(S.juryCode)]);
+  S.ready = true;
+  if(S.admin) startAdmin(); else stopAdmin();
+  route();
+});
+
+async function loadMine(){
+  S.myVotes = {}; S.myJury = {};
+  if(!S.user) return;
+  await Promise.all([
+    ...ORDER.map(async p=>{ try{ const d = await getDoc(doc(db,'votes',p+'_'+S.user.uid)); if(d.exists()) S.myVotes[p] = d.data(); }catch(e){} }),
+    ...JURY_ORDER.map(async p=>{ try{ const d = await getDoc(doc(db,'juryVotes',p+'_'+S.user.uid)); if(d.exists()) S.myJury[p] = d.data(); }catch(e){} })
+  ]);
+}
+async function checkJuryCode(code){
+  code = cleanCode(code);
+  if(!code){ S.juryOk=false; return false; }
+  try{ const d = await getDoc(doc(db,'juryCodes',code)); S.juryOk = d.exists(); }catch(e){ S.juryOk=false; }
+  if(S.juryOk){ S.juryCode=code; store('scesc-jury-code',code); } else if(code===S.juryCode){ store('scesc-jury-code',null); }
+  return S.juryOk;
+}
+
+/* ---------- Render ---------- */
+function render(){
+  if(S.authErr){ app.innerHTML = `<div class="panel empty"><h2>Can’t connect</h2><p class="soft">The voting service isn’t reachable right now. Check your connection and reload the page.</p></div>`; return; }
+  if(!S.ready || !S.cfgReady || !S.nfReady){ app.innerHTML = `<div class="panel flat soft">Loading…</div>`; return; }
+  ({admin:renderAdmin, vote:renderVote, public:renderPublic, jury:renderJury, juryvote:renderJuryVote, nf:renderNFList, nfvote:renderNFVote}[S.view] || renderStart)();
+}
+const backBtn = (label, to)=>{ const b=document.getElementById('back'); if(b) b.onclick=()=>{ S.editing=false; go(to); }; };
+
+function renderStart(){
+  const hv = k=>cfgGet('home',k);
+  const nfBtn = `<button class="ticket" data-go="nf"><span class="stripe" style="background:var(--sun)"></span>
+      <span class="body"><h3>National Final</h3><span class="meta">Pick a country’s entry</span></span>
+      <span class="num" style="min-width:auto"><span class="pill todo">Go</span></span></button>`;
+  const any = hv('public')||hv('jury')||hv('nf');
+  app.innerHTML = `
+    <section class="hero"><h1>${hv('public')||hv('jury')?'Who’s voting?':'Let’s vote.'}</h1><p>${any?(hv('public')||hv('jury')?'Pick how you take part in the Second Choice Eurovision Song Contest.':'Tap below to give your points.'):'Nothing to vote on right now. Check back later.'}</p></section>
+    ${hv('public')?`<button class="ticket" data-go="public"><span class="stripe" style="background:var(--cobalt)"></span>
+      <span class="body"><h3>Public Voting</h3><span class="meta">Everyone can vote here</span></span>
+      <span class="num" style="min-width:auto"><span class="pill todo">Go</span></span></button>`:''}
+    ${hv('jury')?`<button class="ticket" data-go="jury"><span class="stripe" style="background:var(--pink)"></span>
+      <span class="body"><h3>Jury</h3><span class="meta">Only with a jury code</span></span>
+      <span class="num" style="min-width:auto"><span class="pill ${S.juryOk?'done':'todo'}">${S.juryOk?'✓ Code in':'Code'}</span></span></button>`:''}
+    ${hv('nf')?nfBtn:''}`;
+  app.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
+}
+
+function ticketList(keys, statusFn, doneFn, prefix){
+  return keys.map(k=>{ const p=POLLS[k], st=statusFn(k);
+    const right = doneFn(k) && st!=='soon' ? '<span class="pill done">✓ Voted</span>'
+      : st==='open' ? '<span class="pill todo">Vote</span>'
+      : st==='closed' ? '<span class="pill closed">Closed</span>' : '<span class="pill closed">Soon</span>';
+    const meta = st==='soon' ? 'Opens later' : st==='closed' ? 'Voting has ended' : 'Voting is open';
+    return `<button class="ticket" data-p="${prefix}${k}" ${st==='soon'?'disabled style="opacity:.55;cursor:default"':''}>
+      <span class="stripe" style="background:${STRIPES[k]}"></span>
+      <span class="body"><h3>${p.title}</h3><span class="meta">${meta}</span></span>
+      <span class="num" style="min-width:auto">${right}</span></button>`; }).join('');
+}
+
+function renderPublic(){
+  app.innerHTML = `<button class="link back" id="back">← Start</button>
+    <section class="hero"><h1>Give your points.</h1>
+      <p>Public Voting. Hand out 12, 10 and 8 to 1 points. Every country can get points from you only once.</p></section>
+    ${ticketList(ORDER.filter(isVisible), statusOf, k=>S.myVotes[k], '')}`;
+  backBtn('','');
+  app.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{ if(statusOf(b.dataset.p)!=='soon') go(b.dataset.p); });
+}
+
+/* ----- Public voting ----- */
+function renderVote(){
+  const k = S.poll, p = POLLS[k], st = statusOf(k), mine = S.myVotes[k];
+  const back = `<button class="link back" id="back">← Public Voting</button>`;
+  const done = html=>{ app.innerHTML = back + html; backBtn('','public'); };
+  if(!isVisible(k)) return done(`<div class="panel empty"><h2>Not available</h2><p class="soft">This voting doesn’t exist yet.</p></div>`);
+  if(st==='soon') return done(`<div class="panel empty"><h2>${p.title}</h2><p class="soft">This voting isn’t open yet. Check back later.</p></div>`);
+  if(mine && !S.editing){
+    done(`<div class="panel empty"><div class="stamp">✓</div><h2>Points sent!</h2>
+      <p class="soft">Your votes for ${p.title} are in. Your 12 points went to ${flag(mine.points[0])} ${esc(mine.points[0])}.</p>
+      ${st==='open'?'<button class="btn btn-white" id="edit">Change my points</button>':'<p class="small soft">Voting is closed now.</p>'}</div>`);
+    const e=document.getElementById('edit'); if(e) e.onclick = ()=>{ S.editing=true; S.slots=null; S.formFor=null; render(); };
+    return;
+  }
+  if(st==='closed') return done(`<div class="panel empty"><h2>${p.title}</h2><p class="soft">Voting for this round is closed.</p></div>`);
+  const pts = pointsFor(k);
+  if(!pts.length) return done(`<div class="panel empty"><h2>${p.title}</h2><p class="soft">The countries for this round aren’t set yet. Check back soon.</p></div>`);
+  if(S.formFor===k && document.getElementById('send')) return;
+  if(!S.slots || S.slots.length!==pts.length){ S.slots = pts.map((_,i)=> (mine && mine.points[i]) || null); S.sel = S.slots.findIndex(x=>!x); }
+  const lk = lockedOf(k);
+  const sub = p.note || (lk.length ? `${joinAnd(lk)} ${lk.length===1?'is':'are'} already in the final.` : '');
+  app.innerHTML = back + `
+    <section class="hero"><h1 style="font-size:clamp(30px,8vw,52px)">${p.title}</h1>${sub?`<p>${sub}</p>`:''}</section>
+    <div class="panel qa">
+      <label class="field" for="name" style="margin-top:0">Your name</label>
+      <input type="text" id="name" maxlength="40" placeholder="So the host knows who voted" value="${esc(store('scesc-name')||'')}">
+    </div>
+    <div class="panel qa"><div id="pts"></div></div>
+    <div id="err" class="err"></div>
+    <button class="btn btn-cobalt btn-block" id="send" style="margin-top:6px">Send my points</button>`;
+  backBtn('','public');
+  document.getElementById('name').oninput = e=>store('scesc-name', e.target.value);
+  document.getElementById('send').onclick = sendVote;
+  S.formFor = k;
+  drawPoints({ countries:countriesOf(k), locked:lk, own:null, pts });
+}
+
+function drawPoints(ctx){
+  const box = document.getElementById('pts'); if(!box) return;
+  const { countries, locked, own, pts } = ctx;
+  const given = S.slots.filter(Boolean).length, slotOf = c=>S.slots.indexOf(c);
+  box.innerHTML = `
+    <div class="tray" role="group" aria-label="Points">${pts.map((pt,i)=>`<button class="chip ${S.slots[i]?'used':''} ${S.sel===i?'sel':''}" data-k="${i}" aria-pressed="${S.sel===i}">${pt}</button>`).join('')}</div>
+    <div class="pts-hint"><span class="soft">${S.sel>=0 ? `Tap the country that gets <b style="color:var(--ink)">${pts[S.sel]} ${pts[S.sel]===1?'point':'points'}</b>.` : 'All points given. Tap a country to take its points back.'}</span><b>${given}/${pts.length}</b></div>
+    ${countries.map((c,j)=>{ const isL = locked.includes(c), isOwn = c===own, i = slotOf(c);
+      return `<button class="crow ${i>=0?'has':''} ${i===0?'twelve':''}" data-c="${esc(c)}" ${isL||isOwn?'disabled':''}>
+        <span class="rn">${String(j+1).padStart(2,'0')}</span><span class="fl">${flag(c)}</span>
+        <span class="nm">${esc(c)}${isL?'<br><span class="tag">Already in the final</span>':isOwn?'<br><span class="tag">Your country</span>':''}</span>
+        <span class="pv">${i>=0?pts[i]:''}</span></button>`; }).join('')}`;
+  box.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{ const i=+b.dataset.k; if(S.slots[i]) S.slots[i]=null; S.sel=i; drawPoints(ctx); });
+  box.querySelectorAll('.crow').forEach(b=>b.onclick=()=>{ const c=b.dataset.c, i=slotOf(c);
+    if(i>=0){ S.slots[i]=null; S.sel=i; } else if(S.sel>=0){ S.slots[S.sel]=c; S.sel=S.slots.findIndex(x=>!x); }
+    drawPoints(ctx); });
+}
+function missingMsg(pts){
+  const missing = pts.filter((_,i)=>!S.slots[i]);
+  return missing.length ? `You still have ${missing.join(', ')} ${missing.length===1&&missing[0]===1?'point':'points'} to give.` : '';
+}
+
+async function sendVote(){
+  const err = document.getElementById('err'), btn = document.getElementById('send');
+  const name = (document.getElementById('name').value||'').trim();
+  const pts = pointsFor(S.poll);
+  if(!name){ err.textContent = 'Enter your name first.'; document.getElementById('name').focus(); return; }
+  const m = missingMsg(pts); if(m){ err.textContent = m; return; }
+  btn.disabled = true; btn.textContent = 'Sending…'; err.textContent='';
+  const data = { poll:S.poll, uid:S.user.uid, name, points:[...S.slots], at:serverTimestamp() };
+  try{
+    await setDoc(doc(db,'votes',S.poll+'_'+S.user.uid), data);
+    S.myVotes[S.poll] = data; S.editing=false; S.slots=null; S.formFor=null; render(); window.scrollTo(0,0);
+  }catch(e){
+    btn.disabled=false; btn.textContent='Send my points';
+    err.textContent = e.code==='permission-denied' ? 'Your points couldn’t be saved. This voting may be closed.' : 'Couldn’t send your points. Check your connection and try again.';
+  }
+}
+
+/* ----- Jury ----- */
+function renderJury(){
+  if(!S.juryOk){
+    app.innerHTML = `<button class="link back" id="back">← Start</button>
+      <div class="panel"><h2>Jury code</h2><p class="soft">Enter the code you got from the host.</p>
+        <label class="field" for="code">Code</label>
+        <input type="text" id="code" autocapitalize="characters" autocomplete="off" spellcheck="false" style="text-transform:uppercase;letter-spacing:.06em;font-weight:700">
+        <div id="cerr" class="err"></div>
+        <button class="btn btn-cobalt btn-block" id="ok" style="margin-top:14px">Continue</button></div>`;
+    backBtn('','');
+    const inp = document.getElementById('code'), ok = document.getElementById('ok');
+    const submit = async ()=>{
+      const code = cleanCode(inp.value);
+      if(!code){ document.getElementById('cerr').textContent='Enter the jury code.'; return; }
+      ok.disabled=true; ok.textContent='Checking…';
+      if(await checkJuryCode(code)){ render(); }
+      else { ok.disabled=false; ok.textContent='Continue'; document.getElementById('cerr').textContent='This code isn’t valid. Check it and try again.'; }
+    };
+    ok.onclick = submit; inp.onkeydown = e=>{ if(e.key==='Enter') submit(); };
+    return;
+  }
+  app.innerHTML = `<button class="link back" id="back">← Start</button>
+    <section class="hero"><h1>Jury voting.</h1><p>Pick a show, then the country you represent. Every country can vote only once per show.</p></section>
+    ${ticketList(JURY_ORDER, juryStatusOf, k=>S.myJury[k], 'jury-')}
+    <button class="link" id="forget" style="margin-top:6px;font-size:14px">Use a different code</button>`;
+  backBtn('','');
+  app.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{ if(juryStatusOf(b.dataset.p.slice(5))!=='soon') go(b.dataset.p); });
+  document.getElementById('forget').onclick = ()=>{ S.juryOk=false; S.juryCode=''; store('scesc-jury-code',null); render(); };
+}
+
+function renderJuryVote(){
+  const k = S.poll, p = POLLS[k], st = juryStatusOf(k), mine = S.myJury[k], jf = S.jf;
+  const back = `<button class="link back" id="back">← Jury voting</button>`;
+  const done = html=>{ app.innerHTML = back + html; backBtn('','jury'); };
+  if(!S.juryOk){ go('jury'); return; }
+  if(mine) return done(`<div class="panel empty"><div class="stamp">✓</div><h2>Jury points sent!</h2>
+    <p class="soft">The ${flag(mine.country)} ${esc(mine.country)} jury points for ${p.title} are in. Your 12 points went to ${flag(mine.points[0])} ${esc(mine.points[0])}.</p></div>`);
+  if(st==='soon') return done(`<div class="panel empty"><h2>${p.title}</h2><p class="soft">Jury voting for this show isn’t open yet.</p></div>`);
+  if(st==='closed') return done(`<div class="panel empty"><h2>${p.title}</h2><p class="soft">Jury voting for this show is closed.</p></div>`);
+
+  if(jf.step==='country'){
+    const list = p.juryFrom;
+    done(`<section class="hero"><h1 style="font-size:clamp(30px,8vw,52px)">${p.title}</h1><p>Jury. Which country do you represent?</p></section>
+      <div class="panel qa">${list.map((c,j)=>{ const t = isTaken(k,c);
+        return `<button class="crow ${jf.country===c?'has twelve':''}" data-c="${esc(c)}" ${t?'disabled':''}>
+          <span class="rn">${String(j+1).padStart(2,'0')}</span><span class="fl">${flag(c)}</span>
+          <span class="nm">${esc(c)}${t?'<br><span class="tag">Voted</span>':''}</span><span class="pv">${jf.country===c?'✓':''}</span></button>`; }).join('')}</div>
+      <div id="err" class="err"></div>
+      <button class="btn btn-cobalt btn-block" id="next" ${jf.country?'':'disabled'}>Continue</button>`);
+    app.querySelectorAll('.crow').forEach(b=>b.onclick=()=>{ jf.country=b.dataset.c; render(); });
+    document.getElementById('next').onclick = ()=>{ if(!jf.country) return; if(isTaken(k,jf.country)){ jf.country=null; render(); return; } jf.step='confirm'; jf.wait=3; render(); startCountdown(); };
+    return;
+  }
+  if(jf.step==='confirm'){
+    done(`<div class="panel empty"><div style="font-size:64px;line-height:1">${flag(jf.country)}</div>
+      <h2 style="margin-top:12px">Are you sure?</h2>
+      <p class="soft">You’re giving the jury points of <b style="color:var(--ink)">${esc(jf.country)}</b> in <b style="color:var(--ink)">${p.title}</b>. You can only do this once.</p>
+      <div class="row" style="justify-content:center;margin-top:16px">
+        <button class="btn btn-white" id="no">Change country</button>
+        <button class="btn btn-cobalt" id="yes" ${jf.wait>0?'disabled':''}>${jf.wait>0?`Continue (${jf.wait})`:'Continue'}</button></div></div>`);
+    document.getElementById('no').onclick = ()=>{ jf.step='country'; clearInterval(jf.timer); render(); };
+    document.getElementById('yes').onclick = ()=>{ if(jf.wait>0) return; jf.step='points'; S.slots=null; S.formFor=null; render(); window.scrollTo(0,0); };
+    return;
+  }
+  if(jf.step==='review'){
+    const pts = pointsFor(k, jf.country);
+    done(`<div class="panel"><h2>Are you sure about your points?</h2>
+      <p class="soft" style="margin:6px 0 4px">Jury of ${flag(jf.country)} <b style="color:var(--ink)">${esc(jf.country)}</b> in ${p.title}. Once you send them, they can’t be changed.</p>
+      <dl style="margin:12px 0 0;display:grid;gap:8px">${pts.map((pt,i)=>`<div style="display:flex;align-items:center;gap:12px"><dt class="chip" style="display:grid;place-items:center;flex:none;${i===0?'background:var(--sun)':''}">${pt}</dt><dd style="margin:0;font-weight:600">${flag(S.slots[i])} ${esc(S.slots[i])}</dd></div>`).join('')}</dl>
+      <div id="err" class="err"></div>
+      <div class="row" style="margin-top:18px">
+        <button class="btn btn-white" id="no">No, change points</button>
+        <button class="btn btn-cobalt" id="yes" ${jf.wait>0?'disabled':''}>${jf.wait>0?`Yes, send (${jf.wait})`:'Yes, send'}</button></div></div>`);
+    document.getElementById('no').onclick = ()=>{ clearInterval(jf.timer); jf.step='points'; S.formFor=null; render(); };
+    document.getElementById('yes').onclick = ()=>{ if(jf.wait>0) return; sendJury(); };
+    return;
+  }
+  // points
+  const pts = pointsFor(k, jf.country);
+  if(!pts.length) return done(`<div class="panel empty"><h2>${p.title}</h2><p class="soft">The countries for this show aren’t set yet. Check back soon.</p></div>`);
+  if(S.formFor==='jury-'+k && document.getElementById('send')) return;
+  if(!S.slots || S.slots.length!==pts.length){ S.slots = pts.map(()=>null); S.sel = 0; }
+  const lk = lockedOf(k);
+  done(`<section class="hero"><h1 style="font-size:clamp(30px,8vw,52px)">${p.title}</h1>
+      <p>Jury of ${flag(jf.country)} <b style="color:var(--ink)">${esc(jf.country)}</b>.${lk.length?` ${joinAnd(lk)} ${lk.length===1?'is':'are'} already in the final.`:''} You can’t vote for your own country.</p></section>
+    <div class="panel qa"><div id="pts"></div></div>
+    <div id="err" class="err"></div>
+    <button class="btn btn-cobalt btn-block" id="send" style="margin-top:6px">Send jury points</button>`);
+  S.formFor = 'jury-'+k;
+  drawPoints({ countries:countriesOf(k), locked:lk, own:jf.country, pts });
+  document.getElementById('send').onclick = ()=>{
+    const m = missingMsg(pts); if(m){ document.getElementById('err').textContent = m; return; }
+    jf.step='review'; jf.wait=3; S.formFor=null; render(); window.scrollTo(0,0); startCountdown();
+  };
+}
+function startCountdown(){
+  const jf = S.jf; clearInterval(jf.timer);
+  jf.timer = setInterval(()=>{ jf.wait--; if(jf.wait<=0) clearInterval(jf.timer);
+    const y=document.getElementById('yes'); if(y){ const base = jf.step==='review'?'Yes, send':'Continue'; y.disabled = jf.wait>0; y.textContent = jf.wait>0?`${base} (${jf.wait})`:base; } }, 1000);
+}
+async function sendJury(){
+  const btn = document.getElementById('yes'), err = document.getElementById('err');
+  const k = S.poll, c = S.jf.country;
+  btn.disabled = true; btn.textContent = 'Sending…'; err.textContent='';
+  const data = { poll:k, uid:S.user.uid, country:c, key:keyOf(c), code:S.juryCode, points:[...S.slots], at:serverTimestamp() };
+  try{
+    const b = writeBatch(db);
+    b.set(doc(db,'juryVotes',k+'_'+S.user.uid), data);
+    b.set(doc(db,'juryTaken',k+'_'+keyOf(c)), { poll:k, country:c, uid:S.user.uid });
+    await b.commit();
+    S.myJury[k] = data; S.slots=null; S.formFor=null; render(); window.scrollTo(0,0);
+  }catch(e){
+    btn.disabled=false; btn.textContent='Yes, send';
+    if(isTaken(k,c)){ err.textContent = `${c} has already voted in this show. Go back and pick your country again.`; }
+    else err.textContent = e.code==='permission-denied' ? 'Your jury points couldn’t be saved. Jury voting may be closed, or the code has changed.' : 'Couldn’t send your points. Check your connection and try again.';
+  }
+}
+
+/* ----- National Finals (public vote only, kept apart from the contest) ----- */
+function nfList(){ return Object.entries(S.nf.items||{}).map(([id,v])=>({id,...v})).sort((a,b)=>(a.created||0)-(b.created||0)); }
+function nfPoints(n){ return [1,2,3,4,5,6,7,8,10,12].slice(0, Math.min(n,10)).reverse(); }
+function nfSongLabel(s){ return `${s.artist||''}${s.artist&&s.song?' – ':''}${s.song||''}`; }
+
+function renderNFList(){
+  const list = nfList().filter(x=>x.visible!==false);
+  app.innerHTML = `<button class="link back" id="back">← Start</button>
+    <section class="hero"><h1>National Finals.</h1><p>Vote for the song that should represent the country. Public vote only.</p></section>
+    ${list.length ? list.map((x,i)=>{ const st=x.status||'soon', done=S.myNF[x.id];
+      const right = done && st!=='soon' ? '<span class="pill done">✓ Voted</span>' : st==='open' ? '<span class="pill todo">Vote</span>' : st==='closed' ? '<span class="pill closed">Closed</span>' : '<span class="pill closed">Soon</span>';
+      return `<button class="ticket" data-nf="${esc(x.id)}" ${st==='soon'?'disabled style="opacity:.55;cursor:default"':''}>
+        <span class="stripe" style="background:${['var(--cobalt)','var(--pink)','var(--mint)','var(--sun)'][i%4]}"></span>
+        <span class="body"><h3>${flag(x.country)} ${esc(x.title||'National Final')}</h3><span class="meta">${esc(x.country||'')}${x.country?', ':''}${(x.songs||[]).length} songs</span></span>
+        <span class="num" style="min-width:auto">${right}</span></button>`; }).join('')
+      : '<div class="panel empty"><h3>No national finals yet</h3><p class="soft">Check back later.</p></div>'}`;
+  backBtn('','');
+  app.querySelectorAll('[data-nf]').forEach(b=>b.onclick=()=>go('nf-'+b.dataset.nf));
+}
+
+async function renderNFVote(){
+  const id = S.nfId, x = (S.nf.items||{})[id];
+  const back = `<button class="link back" id="back">← National Finals</button>`;
+  const done = html=>{ app.innerHTML = back + html; backBtn('','nf'); };
+  if(!x || x.visible===false) return done(`<div class="panel empty"><h2>Not available</h2><p class="soft">This national final doesn’t exist.</p></div>`);
+  if(!(id in S.myNF)){ S.myNF[id] = null; try{ const d = await getDoc(doc(db,'nfVotes',id+'_'+S.user.uid)); S.myNF[id] = d.exists()?d.data():null; }catch(e){} if(S.view==='nfvote' && S.nfId===id) render(); return; }
+  const st = x.status||'soon', mine = S.myNF[id], songs = x.songs||[];
+  const head = `<section class="hero"><h1 style="font-size:clamp(30px,8vw,52px)">${esc(x.title||'National Final')}</h1><p>${flag(x.country)} ${esc(x.country||'')}. Public vote only.</p></section>`;
+  if(st==='soon') return done(head+`<div class="panel empty"><p class="soft" style="margin:0">Voting isn’t open yet. Check back later.</p></div>`);
+  if(mine && !S.editing){
+    const top = songs.find(s=>s.id===mine.points[0]);
+    done(head+`<div class="panel empty"><div class="stamp">✓</div><h2>Points sent!</h2>
+      <p class="soft">Your ${mine.points.length===1?'point':'points'} for ${esc(x.title)} ${mine.points.length===1?'is':'are'} in.${top?` Your top points went to ${esc(nfSongLabel(top))}.`:''}</p>
+      ${st==='open'?'<button class="btn btn-white" id="edit">Change my points</button>':'<p class="small soft">Voting is closed now.</p>'}</div>`);
+    const e=document.getElementById('edit'); if(e) e.onclick=()=>{ S.editing=true; S.slots=null; S.formFor=null; render(); };
+    return;
+  }
+  if(st==='closed') return done(head+`<div class="panel empty"><p class="soft" style="margin:0">Voting is closed.</p></div>`);
+  const pts = nfPoints(songs.length);
+  if(!pts.length) return done(head+`<div class="panel empty"><p class="soft" style="margin:0">The songs aren’t set yet.</p></div>`);
+  if(S.formFor==='nf-'+id && document.getElementById('send')) return;
+  if(!S.slots || S.slots.length!==pts.length){ S.slots = pts.map((_,i)=>(mine && mine.points[i]) || null); S.sel = S.slots.findIndex(v=>!v); }
+  done(head+`
+    <div class="panel qa"><label class="field" for="name" style="margin-top:0">Your name</label>
+      <input type="text" id="name" maxlength="40" placeholder="So the host knows who voted" value="${esc(store('scesc-name')||'')}"></div>
+    <div class="panel qa"><div id="pts"></div></div>
+    <div id="err" class="err"></div>
+    <button class="btn btn-cobalt btn-block" id="send" style="margin-top:6px">Send my points</button>`);
+  S.formFor = 'nf-'+id;
+  document.getElementById('name').oninput = e=>store('scesc-name', e.target.value);
+  drawSongs(songs, pts);
+  document.getElementById('send').onclick = async ()=>{
+    const err=document.getElementById('err'), btn=document.getElementById('send');
+    const name=(document.getElementById('name').value||'').trim();
+    if(!name){ err.textContent='Enter your name first.'; return; }
+    const m = missingMsg(pts); if(m){ err.textContent=m; return; }
+    btn.disabled=true; btn.textContent='Sending…'; err.textContent='';
+    const data = { nf:id, uid:S.user.uid, name, points:[...S.slots], at:serverTimestamp() };
+    try{ await setDoc(doc(db,'nfVotes',id+'_'+S.user.uid), data); S.myNF[id]=data; S.editing=false; S.slots=null; S.formFor=null; render(); window.scrollTo(0,0); }
+    catch(e){ btn.disabled=false; btn.textContent='Send my points'; err.textContent = e.code==='permission-denied' ? 'Your points couldn’t be saved. Voting may be closed.' : 'Couldn’t send your points. Check your connection and try again.'; }
+  };
+}
+function drawSongs(songs, pts){
+  const box = document.getElementById('pts'); if(!box) return;
+  const given = S.slots.filter(Boolean).length, slotOf = id=>S.slots.indexOf(id);
+  box.innerHTML = `
+    <div class="tray" role="group" aria-label="Points">${pts.map((pt,i)=>`<button class="chip ${S.slots[i]?'used':''} ${S.sel===i?'sel':''}" data-k="${i}">${pt}</button>`).join('')}</div>
+    <div class="pts-hint"><span class="soft">${S.sel>=0 ? `Tap the song that gets <b style="color:var(--ink)">${pts[S.sel]} ${pts[S.sel]===1?'point':'points'}</b>.` : 'All points given. Tap a song to take its points back.'}</span><b>${given}/${pts.length}</b></div>
+    ${songs.map((s,j)=>{ const i=slotOf(s.id);
+      return `<button class="crow ${i>=0?'has':''} ${i===0?'twelve':''}" data-c="${esc(s.id)}">
+        <span class="rn">${String(j+1).padStart(2,'0')}</span>
+        <span class="nm">${esc(s.song||'')}<br><span class="tag" style="font-size:13px">${esc(s.artist||'')}</span></span>
+        <span class="pv">${i>=0?pts[i]:''}</span></button>`; }).join('')}`;
+  box.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{ const i=+b.dataset.k; if(S.slots[i]) S.slots[i]=null; S.sel=i; drawSongs(songs,pts); });
+  box.querySelectorAll('.crow').forEach(b=>b.onclick=()=>{ const c=b.dataset.c, i=slotOf(c);
+    if(i>=0){ S.slots[i]=null; S.sel=i; } else if(S.sel>=0){ S.slots[S.sel]=c; S.sel=S.slots.findIndex(v=>!v); }
+    drawSongs(songs,pts); });
+}
+
+/* Host side for National Finals */
+async function saveNF(items, okMsg){
+  try{ await setDoc(doc(db,'config','nf'), { items }); S.msg = okMsg ? {ok:true,t:okMsg} : null; }
+  catch(e){ S.msg = {ok:false,t:'Couldn’t save. Check the database rules and try again.'}; }
+  render();
+}
+function renderAdminNF(top){
+  const list = nfList();
+  if(S.nfSel && !(S.nf.items||{})[S.nfSel] && S.nfSel!=='new') S.nfSel=null;
+  if(!S.nfSel && list.length) S.nfSel = list[list.length-1].id;
+  const cur = S.nfSel && S.nfSel!=='new' ? S.nf.items[S.nfSel] : null;
+  if(!S.nfDraft || S.nfDraft.id!==S.nfSel){
+    S.nfDraft = cur ? { id:S.nfSel, title:cur.title||'', country:cur.country||'', songs:(cur.songs||[]).map(s=>({...s})) }
+      : { id:'new', title:'', country:'', songs:[{id:'s'+Date.now().toString(36)+'a',artist:'',song:''},{id:'s'+Date.now().toString(36)+'b',artist:'',song:''}] };
+  }
+  const d = S.nfDraft;
+  const pts = nfPoints(d.songs.filter(s=>s.song||s.artist).length);
+  let results = '';
+  if(cur){
+    const vs = S.nfVotes.filter(v=>v.nf===S.nfSel && Array.isArray(v.points)).sort((a,b)=>(b.at?.seconds||0)-(a.at?.seconds||0));
+    const songs = cur.songs||[], p = nfPoints(songs.length), tot={}, tw={};
+    songs.forEach(s=>{tot[s.id]=0;tw[s.id]=0;});
+    vs.forEach(v=>v.points.forEach((sid,i)=>{ if(sid in tot && p[i]){ tot[sid]+=p[i]; if(i===0) tw[sid]++; } }));
+    const order = songs.map(s=>s.id).sort((a,b)=>tot[b]-tot[a]||tw[b]-tw[a]);
+    const max = Math.max(1,...Object.values(tot)); let rank=0,last=null;
+    const board = order.map((sid,i)=>{ const s=songs.find(x=>x.id===sid); if(tot[sid]!==last){rank=i+1;last=tot[sid];}
+      return `<div class="sb-row ${i===0&&tot[sid]>0?'lead':''}" style="grid-template-columns:28px 1fr auto"><span class="rk">${rank}</span>
+        <span class="nm">${esc(s.song)}<small>${esc(s.artist)}${tw[sid]?` · ${tw[sid]}× top points`:''}</small></span><span class="tot">${tot[sid]}</span>
+        <span class="sb-bar" style="grid-column:2 / 4"><i style="width:${tot[sid]/max*100}%"></i></span></div>`; }).join('');
+    const people = vs.length ? vs.map(v=>`<div class="person"><div class="spread"><h3>${esc(v.name)}</h3>
+        ${S.confirmDel==='n:'+v.id?`<span class="row"><button class="btn btn-danger" data-nfdelyes="${esc(v.id)}" style="padding:6px 12px;font-size:13px">Delete</button><button class="link" data-delno>Cancel</button></span>`:`<button class="link" data-nfdel="${esc(v.id)}" style="font-size:13px">Remove vote</button>`}</div>
+        <dl>${v.points.map((sid,i)=>{ const s=songs.find(x=>x.id===sid); return `<div style="display:flex;gap:10px"><dt style="min-width:24px;font-weight:800;color:var(--ink)">${p[i]}</dt><dd>${s?esc(nfSongLabel(s)):'?'}</dd></div>`; }).join('')}</dl></div>`).join('')
+      : '<p class="soft" style="margin:0">Nobody has voted yet.</p>';
+    results = `<div class="panel"><div class="spread"><div><h2>${flag(cur.country)} ${esc(cur.title)}</h2><p class="soft" style="margin:6px 0 0">Updates live as votes come in.</p></div>
+        <div style="text-align:right;flex:none"><div class="big">${vs.length}</div><div class="small soft">${vs.length===1?'voter':'voters'}</div></div></div>
+      <label class="field">Voting</label>${statusPicker('data-nfst', cur.status||'soon')}
+      <label class="field">Shown on the National Finals page</label>
+      <div class="typepick" style="margin-top:0"><button data-nfvis="1" class="${cur.visible!==false?'on':''}">Visible</button><button data-nfvis="0" class="${cur.visible===false?'on':''}">Hidden</button></div></div>
+      <div class="tabs"><button data-nfs="board" class="${S.nfSub!=='people'?'on':''}">Scoreboard</button><button data-nfs="people" class="${S.nfSub==='people'?'on':''}">Who voted what</button></div>
+      <div class="panel">${S.nfSub==='people'?people:board}</div>`;
+  }
+  return top + `
+    <div class="tabs" style="flex-wrap:wrap;border-radius:18px">${list.map(x=>`<button data-nfpick="${esc(x.id)}" class="${S.nfSel===x.id?'on':''}">${flag(x.country)} ${esc(x.title||'Untitled')}${x.visible===false?' 🙈':''}</button>`).join('')}<button data-nfpick="new" class="${S.nfSel==='new'?'on':''}">+ New</button></div>
+    ${results}
+    <div class="panel"><h3>${cur?'Edit national final':'New national final'}</h3>
+      <label class="field" for="nft">Name of the show</label><input type="text" id="nft" placeholder="e.g. Festivali i Këngës" value="${esc(d.title)}">
+      <label class="field" for="nfc">Country</label><input type="text" id="nfc" list="nfcl" placeholder="e.g. Albania" value="${esc(d.country)}">
+      <datalist id="nfcl">${ALL.map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
+      <label class="field">Songs in running order</label>
+      ${d.songs.map((s,i)=>`<div class="qcard" style="margin-top:10px;padding:12px"><div class="qhead" style="margin-bottom:8px"><span class="qnum">${i+1}</span>
+          <span class="row" style="gap:4px">${i>0?`<button class="x" data-up="${i}" aria-label="Move up">↑</button>`:''}${i<d.songs.length-1?`<button class="x" data-down="${i}" aria-label="Move down">↓</button>`:''}<button class="x" data-rm="${i}" aria-label="Remove song">✕</button></span></div>
+        <input type="text" data-artist="${i}" placeholder="Artist" value="${esc(s.artist)}">
+        <input type="text" data-song="${i}" placeholder="Song" value="${esc(s.song)}" style="margin-top:8px"></div>`).join('')}
+      <button class="addq" id="addsong" style="margin-top:12px">+ Add song</button>
+      <p class="small soft" id="ptsinfo" style="margin:12px 0 0">${pts.length?`Points for ${pts.length} songs: ${pts.join(', ')}`:'Add at least 2 songs.'}</p>
+      ${cur && S.nfVotes.some(v=>v.nf===S.nfSel)?'<p class="small" style="margin:8px 0 0;color:#B0142B;font-weight:600">People already voted. If you remove or add songs now, their old points may no longer fit.</p>':''}
+      <button class="btn btn-cobalt btn-block" id="nfsave" style="margin-top:14px">${cur?'Save changes':'Create national final'}</button>
+      ${cur?(S.confirmDel==='nfshow'?`<div class="row" style="margin-top:12px"><span class="small" style="font-weight:600">Delete this national final?</span><button class="btn btn-danger" id="nfdelyes" style="padding:8px 14px;font-size:14px">Delete</button><button class="link" data-delno>Cancel</button></div>`:'<button class="link" id="nfdel" style="margin-top:10px;color:var(--danger)">Delete national final</button>'):''}
+    </div>`;
+}
+function bindAdminNF(){
+  const d = S.nfDraft;
+  const items = ()=>JSON.parse(JSON.stringify(S.nf.items||{}));
+  app.querySelectorAll('[data-nfpick]').forEach(b=>b.onclick=()=>{ S.nfSel=b.dataset.nfpick; S.nfDraft=null; S.confirmDel=null; S.msg=null; render(); });
+  const t=document.getElementById('nft'); if(t) t.oninput=e=>d.title=e.target.value;
+  const c=document.getElementById('nfc'); if(c) c.oninput=e=>d.country=e.target.value;
+  app.querySelectorAll('[data-artist]').forEach(el=>el.oninput=e=>{ d.songs[+el.dataset.artist].artist=e.target.value; });
+  app.querySelectorAll('[data-song]').forEach(el=>el.oninput=e=>{ d.songs[+el.dataset.song].song=e.target.value; });
+  app.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{ d.songs.splice(+b.dataset.rm,1); render(); });
+  app.querySelectorAll('[data-up]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.up; [d.songs[i-1],d.songs[i]]=[d.songs[i],d.songs[i-1]]; render(); });
+  app.querySelectorAll('[data-down]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.down; [d.songs[i+1],d.songs[i]]=[d.songs[i],d.songs[i+1]]; render(); });
+  const add=document.getElementById('addsong'); if(add) add.onclick=()=>{ d.songs.push({id:'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),artist:'',song:''}); render(); };
+  const sv=document.getElementById('nfsave'); if(sv) sv.onclick=()=>{
+    const title=d.title.trim(), country=d.country.trim();
+    const songs=d.songs.map(s=>({id:s.id,artist:(s.artist||'').trim(),song:(s.song||'').trim()})).filter(s=>s.artist||s.song);
+    if(!title){ S.msg={ok:false,t:'Give the national final a name.'}; render(); return; }
+    if(songs.length<2){ S.msg={ok:false,t:'Add at least 2 songs.'}; render(); return; }
+    const all=items(); const isNew = d.id==='new';
+    const id = isNew ? 'nf'+Date.now().toString(36) : d.id;
+    all[id] = { ...(all[id]||{status:'soon',visible:true,created:Date.now()}), title, country, songs };
+    S.nfSel=id; S.nfDraft=null;
+    saveNF(all, isNew?`Created ${title}. It’s on “Coming soon” until you open it.`:'Saved.');
+  };
+  app.querySelectorAll('[data-nfst]').forEach(b=>b.onclick=()=>{ const all=items(); all[S.nfSel].status=b.dataset.nfst; saveNF(all, `Voting is now ${STATUS_LABEL[b.dataset.nfst].toLowerCase()}.`); });
+  app.querySelectorAll('[data-nfvis]').forEach(b=>b.onclick=()=>{ const all=items(); all[S.nfSel].visible=b.dataset.nfvis==='1'; saveNF(all, all[S.nfSel].visible?'Now visible.':'Now hidden.'); });
+  app.querySelectorAll('[data-nfs]').forEach(b=>b.onclick=()=>{ S.nfSub=b.dataset.nfs; render(); });
+  const del=document.getElementById('nfdel'); if(del) del.onclick=()=>{ S.confirmDel='nfshow'; render(); };
+  const dy=document.getElementById('nfdelyes'); if(dy) dy.onclick=()=>{ const all=items(); delete all[S.nfSel]; S.nfSel=null; S.nfDraft=null; S.confirmDel=null; saveNF(all,'National final deleted.'); };
+  app.querySelectorAll('[data-nfdel]').forEach(b=>b.onclick=()=>{ S.confirmDel='n:'+b.dataset.nfdel; render(); });
+  app.querySelectorAll('[data-nfdelyes]').forEach(b=>b.onclick=async()=>{ b.disabled=true; try{ await deleteDoc(doc(db,'nfVotes',b.dataset.nfdelyes)); }catch(e){ S.msg={ok:false,t:'Couldn’t remove the vote.'}; } S.confirmDel=null; render(); });
+  app.querySelectorAll('[data-delno]').forEach(b=>b.onclick=()=>{ S.confirmDel=null; render(); });
+}
+
+/* ----- Host ----- */
+function startAdmin(){
+  if(S.unsub.length) return;
+  const fail = e=>{ S.adminErr = e.code||'error'; if(S.view==='admin') render(); };
+  S.unsub.push(onSnapshot(collection(db,'votes'), snap=>{ S.votes = snap.docs.map(d=>({id:d.id, ...d.data()})); S.adminErr=null; if(S.view==='admin') render(); }, fail));
+  S.unsub.push(onSnapshot(collection(db,'juryVotes'), snap=>{ S.juryVotes = snap.docs.map(d=>({id:d.id, ...d.data()})); if(S.view==='admin') render(); }, ()=>{}));
+  S.unsub.push(onSnapshot(collection(db,'nfVotes'), snap=>{ S.nfVotes = snap.docs.map(d=>({id:d.id, ...d.data()})); if(S.view==='admin') render(); }, ()=>{}));
+  S.unsub.push(onSnapshot(doc(db,'hostOnly','settings'), d=>{ S.hostCode = (d.exists() && d.data().juryCode) || ''; if(S.view==='admin') render(); }, ()=>{}));
+}
+function stopAdmin(){ S.unsub.forEach(u=>u()); S.unsub=[]; S.votes=[]; S.juryVotes=[]; S.nfVotes=[]; }
+
+async function saveCfg(patch, okMsg){
+  const next = {}; for(const g of Object.keys(DEFAULT_CFG)) next[g] = {...S.cfg[g], ...(patch[g]||{})};
+  try{ await setDoc(doc(db,'config','polls'), next); S.msg = okMsg ? {ok:true, t:okMsg} : null; }
+  catch(e){ S.msg = {ok:false, t:'Couldn’t save. Check the database rules and try again.'}; }
+  render();
+}
+async function saveJuryCode(code){
+  code = cleanCode(code);
+  if(code.length<4){ S.msg={ok:false,t:'Use at least 4 letters or numbers for the code.'}; render(); return; }
+  try{
+    const b = writeBatch(db);
+    if(S.hostCode && S.hostCode!==code) b.delete(doc(db,'juryCodes',S.hostCode));
+    b.set(doc(db,'juryCodes',code), { active:true });
+    b.set(doc(db,'hostOnly','settings'), { juryCode:code });
+    await b.commit(); S.msg={ok:true,t:`Jury code is now ${code}.`};
+  }catch(e){ S.msg={ok:false,t:'Couldn’t save the code. Check the database rules and try again.'}; }
+  render();
+}
+
+function tally(list, poll, eligible){
+  const pts = POINTS, tot={}, tw={};
+  eligible.forEach(c=>{tot[c]=0;tw[c]=0;});
+  list.forEach(v=>v.points.forEach((c,i)=>{ if(c in tot){ tot[c]+=pts[i]; if(i===0) tw[c]++; } }));
+  const order = Object.keys(tot).sort((a,b)=>tot[b]-tot[a] || tw[b]-tw[a] || countriesOf(poll).indexOf(a)-countriesOf(poll).indexOf(b));
+  const max = Math.max(1,...Object.values(tot));
+  let rank=0,last=null;
+  return order.length ? order.map((c,i)=>{ if(tot[c]!==last){rank=i+1;last=tot[c];}
+    return `<div class="sb-row ${i===0&&tot[c]>0?'lead':''}"><span class="rk">${rank}</span><span class="fl">${flag(c)}</span>
+      <span class="nm">${esc(c)}${tw[c]?`<small>${tw[c]}× 12 points</small>`:''}</span><span class="tot">${tot[c]}</span>
+      <span class="sb-bar"><i style="width:${tot[c]/max*100}%"></i></span></div>`; }).join('')
+    : '<p class="soft" style="margin:0">Pick the countries for this show first.</p>';
+}
+function personRow(v, label, kind){
+  const id = kind+':'+v.id;
+  return `<div class="person"><div class="spread"><h3>${label}</h3>
+    ${S.confirmDel===id?`<span class="row"><button class="btn btn-danger" data-delyes="${esc(id)}" style="padding:6px 12px;font-size:13px">Delete</button><button class="link" data-delno>Cancel</button></span>`:`<button class="link" data-del="${esc(id)}" style="font-size:13px">Remove vote</button>`}</div>
+    <dl>${v.points.map((c,i)=>`<div style="display:flex;gap:10px"><dt style="min-width:24px;font-weight:800;color:var(--ink)">${POINTS[i]}</dt><dd>${flag(c)} ${esc(c)}</dd></div>`).join('')}</dl></div>`;
+}
+function statusPicker(attr, cur){
+  return `<div class="typepick" style="margin-top:0">${['soon','open','closed'].map(s=>`<button ${attr}="${s}" class="${cur===s?'on':''}">${STATUS_LABEL[s]}</button>`).join('')}</div>`;
+}
+
+function adminTop(){
+  const t = S.adminTab, hv = k=>cfgGet('home',k);
+  const homeRow = (k,label)=>`<div class="spread" style="align-items:center;margin-top:10px"><b>${label}</b><div class="typepick" style="margin-top:0"><button data-home="${k}:1" class="${hv(k)?'on':''}">Visible</button><button data-home="${k}:0" class="${hv(k)?'':'on'}">Hidden</button></div></div>`;
+  return `<button class="link back" id="back">← Voting page</button>
+    <div class="spread" style="margin-bottom:6px"><h2>Host</h2><button class="link" id="out">Log out</button></div>
+    ${S.msg?`<p class="${S.msg.ok?'small':'err'}" style="margin:0 0 10px;${S.msg.ok?'color:#0a7d4f;font-weight:600':''}">${esc(S.msg.t)}</p>`:''}
+    <div class="panel"><h3>Start page buttons</h3><p class="small soft" style="margin:4px 0 0">Choose which buttons people see first.</p>
+      ${homeRow('public','Public Voting')}${homeRow('jury','Jury')}${homeRow('nf','National Final')}</div>
+    <div class="panel"><h3>Jury code</h3>
+      <p class="small soft" style="margin:6px 0 8px">${S.hostCode?`Current code: <b style="color:var(--ink);letter-spacing:.05em">${esc(S.hostCode)}</b>`:'No code set yet. Juries can’t vote until you set one.'}</p>
+      <div class="row" style="flex-wrap:nowrap"><input type="text" id="newcode" placeholder="e.g. ESC2027BURGAS" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase">
+      <button class="btn btn-white" id="savecode" style="padding:10px 14px;flex:none">Save</button></div></div>
+    <div class="tabs" style="flex-wrap:wrap;border-radius:18px">${ORDER.map(k=>`<button data-t="${k}" class="${t===k?'on':''}">${k==='lmt'?'LAST FINAL TICKET':POLLS[k].title}${isVisible(k)?'':' 🙈'}</button>`).join('')}<button data-t="nf" class="${t==='nf'?'on':''}">National Finals</button></div>`;
+}
+function bindAdminTop(){
+  backBtn('','');
+  document.getElementById('out').onclick = ()=>signOut(auth);
+  document.getElementById('savecode').onclick = ()=>saveJuryCode(document.getElementById('newcode').value);
+  app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{ S.adminTab=b.dataset.t; S.confirmDel=null; S.msg=null; render(); });
+  app.querySelectorAll('[data-home]').forEach(b=>b.onclick=()=>{ const [k,v]=b.dataset.home.split(':'); if((v==='1')===cfgGet('home',k)) return;
+    saveCfg({home:{[k]:v==='1'}}, `${{public:'Public Voting',jury:'Jury',nf:'National Final'}[k]} button is now ${v==='1'?'visible':'hidden'}.`); });
+}
+function renderAdmin(){
+  const back = `<button class="link back" id="back">← Voting page</button>`;
+  if(!S.admin){
+    app.innerHTML = back + `<div class="panel"><h2>Host login</h2><p class="soft">Only the host can see the results.</p>
+      <label class="field" for="em">Email</label><input type="text" id="em" autocomplete="username" inputmode="email">
+      <label class="field" for="pw">Password</label><input type="text" id="pw" autocomplete="current-password" style="-webkit-text-security:disc">
+      <div id="lerr" class="err"></div>
+      <button class="btn btn-cobalt btn-block" id="login" style="margin-top:14px">Log in</button></div>`;
+    backBtn('','');
+    document.getElementById('login').onclick = async ()=>{
+      const b=document.getElementById('login'), le=document.getElementById('lerr');
+      b.disabled=true; b.textContent='Logging in…';
+      try{ await signInWithEmailAndPassword(auth, document.getElementById('em').value.trim(), document.getElementById('pw').value); }
+      catch(e){ b.disabled=false; b.textContent='Log in'; le.textContent='Email or password is wrong.'; }
+    };
+    return;
+  }
+  if(S.adminErr){
+    app.innerHTML = back + `<div class="panel empty"><h2>No access to the results</h2><p class="soft">You’re logged in, but the database doesn’t list this account as the host. Check the email in the database rules.</p><button class="btn btn-white" id="out">Log out</button></div>`;
+    backBtn('',''); document.getElementById('out').onclick = ()=>signOut(auth);
+    return;
+  }
+  if(S.adminTab==='nf'){ app.innerHTML = renderAdminNF(adminTop()); bindAdminTop(); bindAdminNF(); return; }
+  const t = S.adminTab, p = POLLS[t], st = statusOf(t), hasJury = JURY_ORDER.includes(t);
+  const pub = S.votes.filter(v=>v.poll===t && Array.isArray(v.points)).sort((a,b)=>(b.at?.seconds||0)-(a.at?.seconds||0));
+  const jur = S.juryVotes.filter(v=>v.poll===t && Array.isArray(v.points)).sort((a,b)=>(b.at?.seconds||0)-(a.at?.seconds||0));
+  const elig = eligibleOf(t);
+  if(!hasJury && S.adminSub==='jury') S.adminSub='public';
+  let body = '';
+  if(S.adminSub==='public') body = tally(pub, t, elig);
+  else if(S.adminSub==='jury'){
+    const voters = p.juryFrom || [];
+    const done = voters.filter(c=>jur.some(v=>v.country===c)).length;
+    body = tally(jur, t, elig) + `<div style="border-top:2.5px solid var(--ink);margin:18px -20px 0;padding:16px 20px 0">
+      <div class="spread"><h3>Jury roll call</h3><b>${done}/${voters.length} voted</b></div>
+      <p class="small soft" style="margin:4px 0 6px">In running order. Tap a country that voted to see its points.</p>
+      ${voters.map((c,j)=>{ const v = jur.find(x=>x.country===c);
+        const badge = v ? '<span class="pill" style="background:#3DDC97">Voted</span>' : '<span class="pill" style="background:#FFD6DE;border-color:#E5384F;color:#B0142B">Not voted</span>';
+        const head = `<span style="display:flex;align-items:center;gap:10px;width:100%"><span class="rk" style="width:22px;color:var(--soft);font-weight:700;font-size:13px">${String(j+1).padStart(2,'0')}</span><span style="font-size:20px">${flag(c)}</span><span style="flex:1;font-weight:600">${esc(c)}</span>${badge}</span>`;
+        return v ? `<details style="border-top:1px solid var(--cobalt-soft);padding:9px 0"><summary style="list-style:none;cursor:pointer">${head}</summary>
+            <dl style="margin:8px 0 0 32px;display:grid;gap:4px">${v.points.map((x,i)=>`<div style="display:flex;gap:10px"><dt style="min-width:24px;font-weight:800">${POINTS[i]}</dt><dd style="margin:0">${flag(x)} ${esc(x)}</dd></div>`).join('')}</dl></details>`
+          : `<div style="border-top:1px solid var(--cobalt-soft);padding:9px 0">${head}</div>`;
+      }).join('')}</div>`;
+  }
+  else body = (hasJury ? `<h3 style="margin-bottom:6px">Jury</h3>${jur.length ? jur.map(v=>personRow(v, `${flag(v.country)} ${esc(v.country)} jury`, 'j')).join('') : '<p class="soft" style="margin:0 0 10px">No jury votes yet.</p>'}<h3 style="margin:16px 0 6px">Public</h3>` : '')
+    + (pub.length ? pub.map(v=>personRow(v, esc(v.name), 'p')).join('') : '<p class="soft" style="margin:0">Nobody has voted in this show yet.</p>');
+
+  let picker = '';
+  if(!p.fixed){
+    if(!S.editList || S.editList.poll!==t){
+      const saved = S.cfg.countries[t] || [];
+      S.editList = { poll:t, sel: new Set(saved.length ? saved : (t==='final' ? PRE_FINAL : [])) };
+    }
+    const sel = S.editList.sel;
+    const hint = t==='lmt' ? 'Tick every country that didn’t qualify from the semi-finals.' : 'Tick every country in the final: the 5 pre-qualified, the semi-final qualifiers and the 2 winners of the LAST FINAL TICKET SHOW.';
+    picker = `<div class="panel"><div class="spread"><h3>Countries in this show</h3><b>${sel.size}</b></div>
+      <p class="small soft" style="margin:6px 0 4px">${hint} They show up in running order.</p>
+      ${ALL.map(c=>`<label class="toggle" style="margin-top:8px"><input type="checkbox" data-pick="${esc(c)}" ${sel.has(c)?'checked':''}> ${flag(c)} ${esc(c)}</label>`).join('')}
+      <button class="btn btn-cobalt btn-block" id="savelist" style="margin-top:16px">Save countries</button></div>`;
+  }
+
+  app.innerHTML = adminTop() + `
+    <div class="panel">
+      <div class="spread"><div><h2>${p.title}</h2><p class="soft" style="margin:6px 0 0">Updates live as votes come in.</p></div>
+        <div style="text-align:right;flex:none"><div class="big">${pub.length+jur.length}</div><div class="small soft">${pub.length} public${hasJury?`, ${jur.length} jury`:''}</div></div></div>
+      <label class="field">Public voting</label>${statusPicker('data-st', st)}
+      <label class="field">Shown on the public page</label>
+      <div class="typepick" style="margin-top:0"><button data-vis="1" class="${isVisible(t)?'on':''}">Visible</button><button data-vis="0" class="${isVisible(t)?'':'on'}">Hidden</button></div>
+      ${hasJury?`<label class="field">Jury voting</label>${statusPicker('data-jst', juryStatusOf(t))}`:'<p class="small soft" style="margin:12px 0 0">This show is public vote only. There’s no jury.</p>'}
+    </div>
+    ${picker}
+    <div class="tabs"><button data-s="public" class="${S.adminSub==='public'?'on':''}">Public</button>${hasJury?`<button data-s="jury" class="${S.adminSub==='jury'?'on':''}">Jury</button>`:''}<button data-s="people" class="${S.adminSub==='people'?'on':''}">Who voted what</button></div>
+    <div class="panel">${body}</div>`;
+  bindAdminTop();
+  app.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{ S.adminSub=b.dataset.s; render(); });
+  app.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{
+    const s=b.dataset.st; if(s===st) return;
+    if(s==='open' && !p.fixed && !(S.cfg.countries[t]||[]).length){ S.msg={ok:false,t:'Save the countries for this show before opening it.'}; render(); return; }
+    saveCfg({status:{[t]:s}}, `${p.title}: public voting is now ${STATUS_LABEL[s].toLowerCase()}.`);
+  });
+  app.querySelectorAll('[data-jst]').forEach(b=>b.onclick=()=>{
+    const s=b.dataset.jst; if(s===juryStatusOf(t)) return;
+    if(s==='open' && !p.fixed && !(S.cfg.countries[t]||[]).length){ S.msg={ok:false,t:'Save the countries for this show before opening it.'}; render(); return; }
+    if(s==='open' && !S.hostCode){ S.msg={ok:false,t:'Set a jury code first.'}; render(); return; }
+    saveCfg({juryStatus:{[t]:s}}, `${p.title}: jury voting is now ${STATUS_LABEL[s].toLowerCase()}.`);
+  });
+  app.querySelectorAll('[data-vis]').forEach(b=>b.onclick=()=>{ const v=b.dataset.vis==='1'; if(v===isVisible(t)) return; saveCfg({visible:{[t]:v}}, `${p.title} is now ${v?'visible':'hidden'} on the public page.`); });
+  app.querySelectorAll('[data-pick]').forEach(b=>b.onchange=()=>{ const c=b.dataset.pick; b.checked ? S.editList.sel.add(c) : S.editList.sel.delete(c); const h=b.closest('.panel').querySelector('.spread b'); if(h) h.textContent=S.editList.sel.size; });
+  const sl = document.getElementById('savelist');
+  if(sl) sl.onclick = ()=>{ const list = ALL.filter(c=>S.editList.sel.has(c)); saveCfg({countries:{[t]:list}}, `Saved ${list.length} countries.`); };
+  app.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{ S.confirmDel=b.dataset.del; render(); });
+  app.querySelectorAll('[data-delno]').forEach(b=>b.onclick=()=>{ S.confirmDel=null; render(); });
+  app.querySelectorAll('[data-delyes]').forEach(b=>b.onclick=async()=>{
+    b.disabled=true; const [kind, id] = b.dataset.delyes.split(/:(.*)/s);
+    try{
+      if(kind==='p') await deleteDoc(doc(db,'votes',id));
+      else { const v = S.juryVotes.find(x=>x.id===id); const bt = writeBatch(db); bt.delete(doc(db,'juryVotes',id)); if(v) bt.delete(doc(db,'juryTaken',v.poll+'_'+keyOf(v.country))); await bt.commit(); }
+    }catch(e){ S.msg={ok:false,t:'Couldn’t remove the vote.'}; }
+    S.confirmDel=null; render();
+  });
+}
+render();
+</script>
+</body>
+</html>
