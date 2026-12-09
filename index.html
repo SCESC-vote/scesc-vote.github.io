@@ -225,7 +225,7 @@ const app = document.getElementById('app');
 const S = { user:null, ready:false, cfgReady:false, cfg:DEFAULT_CFG, view:'start', poll:null, slots:null, sel:0, myVotes:{},
   juryCode: store('scesc-jury-code')||'', juryOk:false, juryTaken:[], myJury:{}, jf:null,
   nf:{items:{}}, nfReady:false, myNF:{}, nfId:null, nfSel:null, nfDraft:null, nfSub:'board', nfVotes:[],
-  admin:false, votes:[], juryVotes:[], hostCode:'', adminTab:'sf1', adminSub:'public', unsub:[], adminErr:null, confirmDel:null, editList:null, msg:null };
+  admin:false, votes:[], juryVotes:[], hostCode:'', adminTab:'sf1', adminSub:'overall', unsub:[], adminErr:null, confirmDel:null, editList:null, msg:null };
 
 /* Poll helpers */
 function cfgGet(group,p){ const v = S.cfg[group] && S.cfg[group][p]; return v===undefined ? DEFAULT_CFG[group][p] : v; }
@@ -295,12 +295,27 @@ async function checkJuryCode(code){
 function render(){
   if(S.authErr){ app.innerHTML = `<div class="panel empty"><h2>Can’t connect</h2><p class="soft">The voting service isn’t reachable right now. Check your connection and reload the page.</p></div>`; return; }
   if(!S.ready || !S.cfgReady || !S.nfReady){ app.innerHTML = `<div class="panel flat soft">Loading…</div>`; return; }
-  ({admin:renderAdmin, vote:renderVote, public:renderPublic, jury:renderJury, juryvote:renderJuryVote, nf:renderNFList, nfvote:renderNFVote}[S.view] || renderStart)();
+  const r = ({admin:renderAdmin, vote:renderVote, public:renderPublic, jury:renderJury, juryvote:renderJuryVote, nf:renderNFList, nfvote:renderNFVote}[S.view] || renderStart)();
+  addHostBar();
+  if(r && r.then) r.then(addHostBar);
+}
+function addHostBar(){
+  if(!S.admin || document.getElementById('hostbar')) return;
+  const bar = document.createElement('div');
+  bar.id = 'hostbar';
+  bar.style.cssText = 'display:flex;align-items:center;gap:10px;background:var(--ink);color:#fff;border-radius:999px;padding:6px 6px 6px 16px;margin:0 0 16px;font-weight:600;font-size:14px';
+  const onAdmin = S.view==='admin';
+  bar.innerHTML = `<span style="flex:1">${onAdmin?'Host page':'Voting as host'}</span>
+    <button data-hb="vote" style="padding:8px 14px;border-radius:999px;font-weight:700;${onAdmin?'color:#fff':'background:var(--sun);color:var(--ink)'}">Voting</button>
+    <button data-hb="admin" style="padding:8px 14px;border-radius:999px;font-weight:700;${onAdmin?'background:var(--sun);color:var(--ink)':'color:#fff'}">Host</button>`;
+  app.prepend(bar);
+  bar.querySelector('[data-hb="vote"]').onclick = ()=>{ if(S.view==='admin') go(''); else go(''); };
+  bar.querySelector('[data-hb="admin"]').onclick = ()=>go('admin');
 }
 const backBtn = (label, to)=>{ const b=document.getElementById('back'); if(b) b.onclick=()=>{ S.editing=false; go(to); }; };
 
 function renderStart(){
-  const hv = k=>cfgGet('home',k);
+  const hv = k=>cfgGet('home',k) || S.admin;
   const nfBtn = `<button class="ticket" data-go="nf"><span class="stripe" style="background:var(--sun)"></span>
       <span class="body"><h3>National Final</h3><span class="meta">Pick a country’s entry</span></span>
       <span class="num" style="min-width:auto"><span class="pill todo">Go</span></span></button>`;
@@ -333,7 +348,7 @@ function renderPublic(){
   app.innerHTML = `<button class="link back" id="back">← Start</button>
     <section class="hero"><h1>Give your points.</h1>
       <p>Public Voting. Hand out 12, 10 and 8 to 1 points. Every country can get points from you only once.</p></section>
-    ${ticketList(ORDER.filter(isVisible), statusOf, k=>S.myVotes[k], '')}`;
+    ${ticketList(ORDER.filter(k=>isVisible(k)||S.admin), statusOf, k=>S.myVotes[k], '')}`;
   backBtn('','');
   app.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{ if(statusOf(b.dataset.p)!=='soon') go(b.dataset.p); });
 }
@@ -343,7 +358,7 @@ function renderVote(){
   const k = S.poll, p = POLLS[k], st = statusOf(k), mine = S.myVotes[k];
   const back = `<button class="link back" id="back">← Public Voting</button>`;
   const done = html=>{ app.innerHTML = back + html; backBtn('','public'); };
-  if(!isVisible(k)) return done(`<div class="panel empty"><h2>Not available</h2><p class="soft">This voting doesn’t exist yet.</p></div>`);
+  if(!isVisible(k) && !S.admin) return done(`<div class="panel empty"><h2>Not available</h2><p class="soft">This voting doesn’t exist yet.</p></div>`);
   if(st==='soon') return done(`<div class="panel empty"><h2>${p.title}</h2><p class="soft">This voting isn’t open yet. Check back later.</p></div>`);
   if(mine && !S.editing){
     done(`<div class="panel empty"><div class="stamp">✓</div><h2>Points sent!</h2>
@@ -416,7 +431,7 @@ async function sendVote(){
 
 /* ----- Jury ----- */
 function renderJury(){
-  if(!S.juryOk){
+  if(!S.juryOk && !S.admin){
     app.innerHTML = `<button class="link back" id="back">← Start</button>
       <div class="panel"><h2>Jury code</h2><p class="soft">Enter the code you got from the host.</p>
         <label class="field" for="code">Code</label>
@@ -437,18 +452,26 @@ function renderJury(){
   }
   app.innerHTML = `<button class="link back" id="back">← Start</button>
     <section class="hero"><h1>Jury voting.</h1><p>Pick a show, then the country you represent. Every country can vote only once per show.</p></section>
-    ${ticketList(JURY_ORDER, juryStatusOf, k=>S.myJury[k], 'jury-')}
-    <button class="link" id="forget" style="margin-top:6px;font-size:14px">Use a different code</button>`;
+    ${S.admin?'<p class="small soft" style="margin:0 0 12px">As host you don’t need a code, every show is open for you and you can enter as many countries’ jury votes as you like.</p>':''}
+    ${ticketList(JURY_ORDER, S.admin?(()=>'open'):juryStatusOf, k=>!S.admin && S.myJury[k], 'jury-')}
+    ${S.admin?'':'<button class="link" id="forget" style="margin-top:6px;font-size:14px">Use a different code</button>'}`;
   backBtn('','');
-  app.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{ if(juryStatusOf(b.dataset.p.slice(5))!=='soon') go(b.dataset.p); });
-  document.getElementById('forget').onclick = ()=>{ S.juryOk=false; S.juryCode=''; store('scesc-jury-code',null); render(); };
+  app.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{ if(S.admin || juryStatusOf(b.dataset.p.slice(5))!=='soon') go(b.dataset.p); });
+  const fg = document.getElementById('forget'); if(fg) fg.onclick = ()=>{ S.juryOk=false; S.juryCode=''; store('scesc-jury-code',null); render(); };
 }
 
 function renderJuryVote(){
-  const k = S.poll, p = POLLS[k], st = juryStatusOf(k), mine = S.myJury[k], jf = S.jf;
+  const k = S.poll, p = POLLS[k], st = S.admin ? 'open' : juryStatusOf(k), mine = S.admin ? null : S.myJury[k], jf = S.jf;
   const back = `<button class="link back" id="back">← Jury voting</button>`;
   const done = html=>{ app.innerHTML = back + html; backBtn('','jury'); };
-  if(!S.juryOk){ go('jury'); return; }
+  if(!S.juryOk && !S.admin){ go('jury'); return; }
+  if(jf.step==='done') {
+    done(`<div class="panel empty"><div class="stamp">✓</div><h2>Jury points saved!</h2>
+      <p class="soft">The ${flag(jf.country)} ${esc(jf.country)} jury points for ${p.title} are in. 12 points went to ${flag(jf.points[0])} ${esc(jf.points[0])}.</p>
+      <button class="btn btn-cobalt" id="again">Enter another country</button></div>`);
+    document.getElementById('again').onclick = ()=>{ S.jf={step:'country', country:null}; S.slots=null; S.formFor=null; render(); window.scrollTo(0,0); };
+    return;
+  }
   if(mine) return done(`<div class="panel empty"><div class="stamp">✓</div><h2>Jury points sent!</h2>
     <p class="soft">The ${flag(mine.country)} ${esc(mine.country)} jury points for ${p.title} are in. Your 12 points went to ${flag(mine.points[0])} ${esc(mine.points[0])}.</p></div>`);
   if(st==='soon') return done(`<div class="panel empty"><h2>${p.title}</h2><p class="soft">Jury voting for this show isn’t open yet.</p></div>`);
@@ -518,13 +541,15 @@ async function sendJury(){
   const btn = document.getElementById('yes'), err = document.getElementById('err');
   const k = S.poll, c = S.jf.country;
   btn.disabled = true; btn.textContent = 'Sending…'; err.textContent='';
-  const data = { poll:k, uid:S.user.uid, country:c, key:keyOf(c), code:S.juryCode, points:[...S.slots], at:serverTimestamp() };
+  const data = { poll:k, uid:S.user.uid, country:c, key:keyOf(c), code:S.admin?'HOST':S.juryCode, points:[...S.slots], at:serverTimestamp() };
   try{
     const b = writeBatch(db);
-    b.set(doc(db,'juryVotes',k+'_'+S.user.uid), data);
+    b.set(doc(db,'juryVotes', S.admin ? k+'_'+S.user.uid+'_'+keyOf(c) : k+'_'+S.user.uid), data);
     b.set(doc(db,'juryTaken',k+'_'+keyOf(c)), { poll:k, country:c, uid:S.user.uid });
     await b.commit();
-    S.myJury[k] = data; S.slots=null; S.formFor=null; render(); window.scrollTo(0,0);
+    if(S.admin){ clearInterval(S.jf.timer); S.jf = { step:'done', country:c, points:[...S.slots] }; }
+    else S.myJury[k] = data;
+    S.slots=null; S.formFor=null; render(); window.scrollTo(0,0);
   }catch(e){
     btn.disabled=false; btn.textContent='Yes, send';
     if(isTaken(k,c)){ err.textContent = `${c} has already voted in this show. Go back and pick your country again.`; }
@@ -538,7 +563,7 @@ function nfPoints(n){ return [1,2,3,4,5,6,7,8,10,12].slice(0, Math.min(n,10)).re
 function nfSongLabel(s){ return `${s.artist||''}${s.artist&&s.song?' – ':''}${s.song||''}`; }
 
 function renderNFList(){
-  const list = nfList().filter(x=>x.visible!==false);
+  const list = nfList().filter(x=>x.visible!==false || S.admin);
   app.innerHTML = `<button class="link back" id="back">← Start</button>
     <section class="hero"><h1>National Finals.</h1><p>Vote for the song that should represent the country. Public vote only.</p></section>
     ${list.length ? list.map((x,i)=>{ const st=x.status||'soon', done=S.myNF[x.id];
@@ -556,7 +581,7 @@ async function renderNFVote(){
   const id = S.nfId, x = (S.nf.items||{})[id];
   const back = `<button class="link back" id="back">← National Finals</button>`;
   const done = html=>{ app.innerHTML = back + html; backBtn('','nf'); };
-  if(!x || x.visible===false) return done(`<div class="panel empty"><h2>Not available</h2><p class="soft">This national final doesn’t exist.</p></div>`);
+  if(!x || (x.visible===false && !S.admin)) return done(`<div class="panel empty"><h2>Not available</h2><p class="soft">This national final doesn’t exist.</p></div>`);
   if(!(id in S.myNF)){ S.myNF[id] = null; try{ const d = await getDoc(doc(db,'nfVotes',id+'_'+S.user.uid)); S.myNF[id] = d.exists()?d.data():null; }catch(e){} if(S.view==='nfvote' && S.nfId===id) render(); return; }
   const st = x.status||'soon', mine = S.myNF[id], songs = x.songs||[];
   const head = `<section class="hero"><h1 style="font-size:clamp(30px,8vw,52px)">${esc(x.title||'National Final')}</h1><p>${flag(x.country)} ${esc(x.country||'')}. Public vote only.</p></section>`;
@@ -747,6 +772,21 @@ function tally(list, poll, eligible){
       <span class="sb-bar"><i style="width:${tot[c]/max*100}%"></i></span></div>`; }).join('')
     : '<p class="soft" style="margin:0">Pick the countries for this show first.</p>';
 }
+function tallyOverall(pub, jur, poll, eligible, hasJury){
+  const P={}, J={}, tw={};
+  eligible.forEach(c=>{P[c]=0;J[c]=0;tw[c]=0;});
+  pub.forEach(v=>v.points.forEach((c,i)=>{ if(c in P){ P[c]+=POINTS[i]; if(i===0) tw[c]++; } }));
+  jur.forEach(v=>v.points.forEach((c,i)=>{ if(c in J){ J[c]+=POINTS[i]; if(i===0) tw[c]++; } }));
+  const tot = c=>P[c]+J[c];
+  const order = eligible.slice().sort((a,b)=>tot(b)-tot(a) || J[b]-J[a] || tw[b]-tw[a] || countriesOf(poll).indexOf(a)-countriesOf(poll).indexOf(b));
+  const max = Math.max(1,...order.map(tot));
+  let rank=0,last=null;
+  if(!order.length) return '<p class="soft" style="margin:0">Pick the countries for this show first.</p>';
+  return `<p class="small soft" style="margin:0 0 6px">${hasJury?'Jury points and public points added together.':'This show has no jury, so this equals the public result.'}</p>` + order.map((c,i)=>{ const t=tot(c); if(t!==last){rank=i+1;last=t;}
+    return `<div class="sb-row ${i===0&&t>0?'lead':''}"><span class="rk">${rank}</span><span class="fl">${flag(c)}</span>
+      <span class="nm">${esc(c)}<small>${hasJury?`Jury ${J[c]} · Public ${P[c]}`:`Public ${P[c]}`}</small></span><span class="tot">${t}</span>
+      <span class="sb-bar"><i style="width:${hasJury?J[c]/max*100:0}%;background:var(--pink);float:left"></i><i style="width:${P[c]/max*100}%;float:left"></i></span></div>`; }).join('');
+}
 function personRow(v, label, kind){
   const id = kind+':'+v.id;
   return `<div class="person"><div class="spread"><h3>${label}</h3>
@@ -808,7 +848,8 @@ function renderAdmin(){
   const elig = eligibleOf(t);
   if(!hasJury && S.adminSub==='jury') S.adminSub='public';
   let body = '';
-  if(S.adminSub==='public') body = tally(pub, t, elig);
+  if(S.adminSub==='overall') body = tallyOverall(pub, jur, t, elig, hasJury);
+  else if(S.adminSub==='public') body = tally(pub, t, elig);
   else if(S.adminSub==='jury'){
     const voters = p.juryFrom || [];
     const done = voters.filter(c=>jur.some(v=>v.country===c)).length;
@@ -823,7 +864,7 @@ function renderAdmin(){
           : `<div style="border-top:1px solid var(--cobalt-soft);padding:9px 0">${head}</div>`;
       }).join('')}</div>`;
   }
-  else body = (hasJury ? `<h3 style="margin-bottom:6px">Jury</h3>${jur.length ? jur.map(v=>personRow(v, `${flag(v.country)} ${esc(v.country)} jury`, 'j')).join('') : '<p class="soft" style="margin:0 0 10px">No jury votes yet.</p>'}<h3 style="margin:16px 0 6px">Public</h3>` : '')
+  else body = (hasJury ? `<h3 style="margin-bottom:6px">Jury</h3>${jur.length ? jur.map(v=>personRow(v, `${flag(v.country)} ${esc(v.country)} jury${v.code==='HOST'?' <small class="soft" style="font-weight:500">(entered by host)</small>':''}`, 'j')).join('') : '<p class="soft" style="margin:0 0 10px">No jury votes yet.</p>'}<h3 style="margin:16px 0 6px">Public</h3>` : '')
     + (pub.length ? pub.map(v=>personRow(v, esc(v.name), 'p')).join('') : '<p class="soft" style="margin:0">Nobody has voted in this show yet.</p>');
 
   let picker = '';
@@ -850,7 +891,7 @@ function renderAdmin(){
       ${hasJury?`<label class="field">Jury voting</label>${statusPicker('data-jst', juryStatusOf(t))}`:'<p class="small soft" style="margin:12px 0 0">This show is public vote only. There’s no jury.</p>'}
     </div>
     ${picker}
-    <div class="tabs"><button data-s="public" class="${S.adminSub==='public'?'on':''}">Public</button>${hasJury?`<button data-s="jury" class="${S.adminSub==='jury'?'on':''}">Jury</button>`:''}<button data-s="people" class="${S.adminSub==='people'?'on':''}">Who voted what</button></div>
+    <div class="tabs" style="flex-wrap:wrap;border-radius:18px"><button data-s="overall" class="${S.adminSub==='overall'?'on':''}">Overall</button><button data-s="public" class="${S.adminSub==='public'?'on':''}">Public</button>${hasJury?`<button data-s="jury" class="${S.adminSub==='jury'?'on':''}">Jury</button>`:''}<button data-s="people" class="${S.adminSub==='people'?'on':''}">Who voted what</button></div>
     <div class="panel">${body}</div>`;
   bindAdminTop();
   app.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{ S.adminSub=b.dataset.s; render(); });
