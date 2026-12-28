@@ -68,8 +68,8 @@
   .pill.todo{background:var(--sun)}
 
   /* Forms */
-  input[type=text],textarea,select{font:inherit;font-size:16px;width:100%;padding:12px 14px;border:2px solid var(--ink);border-radius:14px;background:var(--surface);color:var(--ink);outline:none}
-  input[type=text]:focus,textarea:focus,select:focus{box-shadow:0 0 0 4px var(--cobalt-soft);border-color:var(--cobalt)}
+  input[type=text],input[type=search],textarea,select{font:inherit;font-size:16px;width:100%;padding:12px 14px;border:2px solid var(--ink);border-radius:14px;background:var(--surface);color:var(--ink);outline:none}
+  input[type=text]:focus,input[type=search]:focus,textarea:focus,select:focus{box-shadow:0 0 0 4px var(--cobalt-soft);border-color:var(--cobalt)}
   input.title-input{font-size:26px;font-weight:800;letter-spacing:-.02em;border:none;border-bottom:2.5px solid var(--ink);border-radius:0;padding:6px 0;background:transparent}
   input.title-input:focus{box-shadow:none}
   textarea{resize:vertical;min-height:64px}
@@ -230,7 +230,8 @@ const DEFAULT_CFG = {
   countries:{ lmt:[], final:[] },
   visible:{ sf1:true, sf2:true, lmt:false, final:true },
   home:{ public:true, jury:true, nf:false },
-  titles:{}
+  titles:{},
+  links:{ participants:'' }
 };
 const STATUS_LABEL = { soon:'Coming soon', open:'Open', closed:'Closed' };
 const POINTS = [12,10,8,7,6,5,4,3,2,1];
@@ -292,6 +293,7 @@ onSnapshot(collection(db,'juryTaken'), snap=>{ S.juryTaken = snap.docs.map(d=>d.
 
 /* ---------- Routing ---------- */
 function route(){
+  clearWatchGate();
   const h = location.hash.replace('#','');
   S.confirmDel = null; S.msg = null;
   if(h==='admin') S.view='admin';
@@ -396,6 +398,25 @@ function renderPublic(){
   app.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{ if(statusOf(b.dataset.p)!=='soon') go(b.dataset.p); });
 }
 
+/* Pop-up before voting: once per show per visit */
+function watchGate(key){
+  let ok = false; try{ ok = sessionStorage.getItem('scesc-watched-'+key)==='1'; }catch(e){}
+  if(ok || document.getElementById('watchgate')) return;
+  const link = (S.cfg.links && S.cfg.links.participants || '').trim();
+  const ov = document.createElement('div');
+  ov.id = 'watchgate';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:50;background:rgba(17,19,61,.55);display:flex;align-items:center;justify-content:center;padding:20px';
+  ov.innerHTML = `<div class="panel" role="dialog" aria-modal="true" aria-labelledby="wg-t" style="max-width:420px;width:100%;margin:0;text-align:center">
+    <div style="font-size:44px;line-height:1">🎬</div>
+    <h2 id="wg-t" style="margin-top:10px">Have you watched all performances?</h2>
+    <p class="soft" style="margin:10px 0 0">Please listen to every song before you give your points.</p>
+    ${link?`<p style="margin:10px 0 0">Not yet? <a href="${esc(link)}" target="_blank" rel="noopener" style="color:var(--cobalt);font-weight:700">Tap here to see all participants and their songs</a>.</p>`:''}
+    <button class="btn btn-cobalt btn-block" id="wg-yes" style="margin-top:18px">Yes, I’ve watched them all</button></div>`;
+  document.body.appendChild(ov);
+  document.getElementById('wg-yes').onclick = ()=>{ try{ sessionStorage.setItem('scesc-watched-'+key,'1'); }catch(e){} ov.remove(); };
+}
+function clearWatchGate(){ const g = document.getElementById('watchgate'); if(g) g.remove(); }
+
 /* ----- Public voting ----- */
 function renderVote(){
   const k = S.poll, p = POLLS[k], st = statusOf(k), mine = S.myVotes[k];
@@ -431,6 +452,7 @@ function renderVote(){
   document.getElementById('send').onclick = sendVote;
   S.formFor = k;
   drawPoints({ countries:countriesOf(k), locked:lk, own:null, pts });
+  watchGate('pub-'+k);
 }
 
 function drawPoints(ctx){
@@ -530,6 +552,7 @@ function renderJuryVote(){
       <div id="err" class="err"></div>
       <button class="btn btn-cobalt btn-block" id="next" ${jf.country?'':'disabled'}>Continue</button>`);
     app.querySelectorAll('.crow').forEach(b=>b.onclick=()=>{ jf.country=b.dataset.c; render(); });
+    watchGate('jury-'+k);
     document.getElementById('next').onclick = ()=>{ if(!jf.country) return; if(isTaken(k,jf.country)){ jf.country=null; render(); return; } jf.step='confirm'; jf.wait=3; render(); startCountdown(); };
     return;
   }
@@ -651,6 +674,7 @@ async function renderNFVote(){
   S.formFor = 'nf-'+id;
   document.getElementById('name').oninput = e=>store('scesc-name', e.target.value);
   drawSongs(songs, pts);
+  watchGate('nf-'+id);
   document.getElementById('send').onclick = async ()=>{
     const err=document.getElementById('err'), btn=document.getElementById('send');
     const name=(document.getElementById('name').value||'').trim();
@@ -782,10 +806,21 @@ function startAdmin(){
   S.unsub.push(onSnapshot(collection(db,'votes'), snap=>{ S.votes = snap.docs.map(d=>({id:d.id, ...d.data()})); S.adminErr=null; if(S.view==='admin') render(); }, fail));
   S.unsub.push(onSnapshot(collection(db,'juryVotes'), snap=>{ S.juryVotes = snap.docs.map(d=>({id:d.id, ...d.data()})); if(S.view==='admin') render(); }, ()=>{}));
   S.unsub.push(onSnapshot(collection(db,'nfVotes'), snap=>{ S.nfVotes = snap.docs.map(d=>({id:d.id, ...d.data()})); if(S.view==='admin') render(); }, ()=>{}));
+  S.unsub.push(onSnapshot(collection(db,'hostOnly'), snap=>{ S.archive = snap.docs.filter(d=>d.id.startsWith('arch_')).map(d=>({id:d.id, ...d.data()})).sort((a,b)=>(b.at||0)-(a.at||0)); if(S.view==='admin') render(); }, ()=>{}));
   S.unsub.push(onSnapshot(doc(db,'hostOnly','settings'), d=>{ S.hostCode = (d.exists() && d.data().juryCode) || ''; if(S.view==='admin') render(); }, ()=>{}));
 }
 function stopAdmin(){ S.unsub.forEach(u=>u()); S.unsub=[]; S.votes=[]; S.juryVotes=[]; S.nfVotes=[]; }
 
+async function saveArchiveOnly(t, name){
+  const p = POLLS[t];
+  const pub = S.votes.filter(v=>v.poll===t && Array.isArray(v.points));
+  const jur = S.juryVotes.filter(v=>v.poll===t && Array.isArray(v.points));
+  const snap = { poll:t, title:name, at:Date.now(), countries:[...countriesOf(t)], locked:[...lockedOf(t)],
+    public: pub.map(v=>({ name:v.name||'', points:v.points })), jury: jur.map(v=>({ country:v.country||'', points:v.points, host: v.code==='HOST' })) };
+  try{ await setDoc(doc(db,'hostOnly','arch_'+t+'_'+snap.at), snap); S.msg={ok:true,t:`Saved “${name}” to the archive. The votes are still there.`}; }
+  catch(e){ S.msg={ok:false,t:'Couldn’t save to the archive. Try again.'}; }
+  S.confirmDel=null; render();
+}
 async function saveCfg(patch, okMsg){
   const next = {}; for(const g of Object.keys(DEFAULT_CFG)) next[g] = {...S.cfg[g], ...(patch[g]||{})};
   try{ await setDoc(doc(db,'config','polls'), next); S.msg = okMsg ? {ok:true, t:okMsg} : null; }
@@ -819,8 +854,82 @@ function tieCmp(a, b, st){
   return 0;
 }
 function tieNote(order, totOf, i){ const t = totOf(order[i]); return (i>0 && totOf(order[i-1])===t) || (i<order.length-1 && totOf(order[i+1])===t); }
-function tally(list, poll, eligible){
-  const st = collectStats(list, POINTS, eligible), ro = countriesOf(poll);
+/* New round: save the current results to the archive, then clear the votes of this show */
+async function startNewRound(t, oldName, newName){
+  const p = POLLS[t];
+  const pub = S.votes.filter(v=>v.poll===t && Array.isArray(v.points));
+  const jur = S.juryVotes.filter(v=>v.poll===t && Array.isArray(v.points));
+  const snap = { poll:t, title:oldName || p.title, at:Date.now(), countries:[...countriesOf(t)], locked:[...lockedOf(t)],
+    public: pub.map(v=>({ name:v.name||'', points:v.points })), jury: jur.map(v=>({ country:v.country||'', points:v.points, host: v.code==='HOST' })) };
+  try{ await setDoc(doc(db,'hostOnly','arch_'+t+'_'+snap.at), snap); }
+  catch(e){ S.msg={ok:false,t:'Couldn’t save the archive, so nothing was cleared. Try again.'}; S.confirmDel=null; render(); return; }
+  try{
+    const refs = [ ...pub.map(v=>doc(db,'votes',v.id)), ...jur.map(v=>doc(db,'juryVotes',v.id)),
+      ...S.juryTaken.filter(x=>x.poll===t).map(x=>doc(db,'juryTaken', t+'_'+keyOf(x.country))) ];
+    for(let i=0;i<refs.length;i+=400){ const b = writeBatch(db); refs.slice(i,i+400).forEach(r=>b.delete(r)); await b.commit(); }
+    if(newName) await saveCfg({titles:{[t]:newName}});
+    S.msg={ok:true,t:`“${oldName}” is saved in the archive. ${newName?`“${newName}” is ready`:'The show is empty'} for the new round.`};
+  }catch(e){ S.msg={ok:false,t:'The archive was saved, but not every old vote could be cleared. Tap “Start a new round” again.'}; }
+  S.confirmDel=null; S.archView=null; render();
+}
+function archivePanel(t, hasJury){
+  const list = (S.archive||[]).filter(a=>a.poll===t);
+  const when = ms=>{ try{ return new Date(ms).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}); }catch(e){ return ''; } };
+  const a = S.archView && list.find(x=>x.id===S.archView);
+  let view = '';
+  if(a){
+    const elig = (a.countries||[]).filter(c=>!(a.locked||[]).includes(c));
+    const pub = a.public||[], jur = a.jury||[], sub = S.archSub||'overall', aj = jur.length>0 || hasJury;
+    const body = sub==='public' ? tally(pub, t, elig, a.countries)
+      : sub==='jury' ? tally(jur, t, elig, a.countries)
+      : tallyOverall(pub, jur, t, elig, aj, a.countries);
+    view = `<div style="border-top:2.5px solid var(--ink);margin:16px -20px 0;padding:16px 20px 0">
+      <div class="spread"><div><h3>${esc(a.title)}</h3><p class="small soft" style="margin:2px 0 0">Saved ${when(a.at)} · ${pub.length} public${aj?`, ${jur.length} jury`:''}</p></div><button class="link" data-archclose>Close</button></div>
+      <div class="tabs" style="margin-top:10px"><button data-archsub="overall" class="${sub==='overall'?'on':''}">Overall</button><button data-archsub="public" class="${sub==='public'?'on':''}">Public</button>${aj?`<button data-archsub="jury" class="${sub==='jury'?'on':''}">Jury</button>`:''}</div>
+      ${body}</div>`;
+  }
+  return `<div class="panel"><h3>🗂️ Results archive</h3>
+    <p class="small soft" style="margin:4px 0 8px">Saved results stay here for good. Tap one to see it again. For a new contest, start a new round: the current results are saved first, then the show is emptied.</p>
+    ${list.length ? list.map(x=>`<button class="crow ${S.archView===x.id?'has':''}" data-archopen="${esc(x.id)}"><span class="nm">${esc(x.title)}<br><span class="tag">${when(x.at)} · ${(x.public||[]).length} public${(x.jury||[]).length?`, ${(x.jury||[]).length} jury`:''}</span></span><span class="pv">›</span></button>`).join('') : '<p class="small soft" style="margin:0">Nothing archived yet.</p>'}
+    ${view}
+    ${S.confirmDel==='newround:'+t ? `<div style="margin-top:14px;padding:14px;border:2px solid var(--ink);border-radius:16px">
+        <h3>Start a new round</h3>
+        <label class="field" for="nr-old">Name of the contest that just ended</label>
+        <input type="text" id="nr-old" maxlength="60" placeholder="e.g. Grand Final Tirana 2026" value="${esc((S.cfg.titles[t]||'').trim())}">
+        <label class="field" for="nr-new">Name of the new contest</label>
+        <input type="text" id="nr-new" maxlength="60" placeholder="e.g. Grand Final Burgas 2027">
+        <p class="small soft" style="margin:8px 0 0">The old results are saved in the archive first. Then the show is emptied for the new contest.</p>
+        <div id="nr-err" class="err"></div>
+        <div class="row" style="margin-top:10px"><button class="btn btn-danger" id="newroundyes" style="padding:9px 16px;font-size:14px">Save and start new round</button><button class="link" data-delno>Cancel</button></div></div>`
+      : S.confirmDel==='saveonly:'+t ? `<div style="margin-top:14px;padding:14px;border:2px solid var(--ink);border-radius:16px">
+        <h3>Save a copy to the archive</h3>
+        <label class="field" for="so-name">Name for this saved copy</label>
+        <input type="text" id="so-name" maxlength="60" placeholder="e.g. Grand Final Tirana 2026" value="${esc((S.cfg.titles[t]||'').trim())}">
+        <p class="small soft" style="margin:8px 0 0">Nothing is deleted. The votes stay in the show.</p>
+        <div id="so-err" class="err"></div>
+        <div class="row" style="margin-top:10px"><button class="btn btn-cobalt" id="saveonlyyes" style="padding:9px 16px;font-size:14px">Save copy</button><button class="link" data-delno>Cancel</button></div></div>`
+      : `<button class="btn btn-white btn-block" id="saveonly" style="margin-top:14px">Save a copy to the archive</button>
+         <button class="btn btn-white btn-block" id="newround" style="margin-top:10px">Start a new round</button>`}
+  </div>`;
+}
+function bindArchive(t){
+  app.querySelectorAll('[data-archopen]').forEach(b=>b.onclick=()=>{ S.archView = S.archView===b.dataset.archopen ? null : b.dataset.archopen; S.archSub='overall'; render(); });
+  app.querySelectorAll('[data-archclose]').forEach(b=>b.onclick=()=>{ S.archView=null; render(); });
+  app.querySelectorAll('[data-archsub]').forEach(b=>b.onclick=()=>{ S.archSub=b.dataset.archsub; render(); });
+  const nr = document.getElementById('newround'); if(nr) nr.onclick=()=>{ S.confirmDel='newround:'+t; render(); };
+  const ny = document.getElementById('newroundyes'); if(ny) ny.onclick=()=>{
+    const o = document.getElementById('nr-old').value.trim(), n = document.getElementById('nr-new').value.trim(), er = document.getElementById('nr-err');
+    if(!o){ er.textContent='Enter the name of the contest that just ended.'; return; }
+    if(!n){ er.textContent='Enter the name of the new contest.'; return; }
+    ny.disabled=true; ny.textContent='Saving…'; startNewRound(t, o, n); };
+  const so = document.getElementById('saveonly'); if(so) so.onclick=()=>{ S.confirmDel='saveonly:'+t; render(); };
+  const sy = document.getElementById('saveonlyyes'); if(sy) sy.onclick=()=>{
+    const n = document.getElementById('so-name').value.trim();
+    if(!n){ document.getElementById('so-err').textContent='Give the saved copy a name.'; return; }
+    sy.disabled=true; sy.textContent='Saving…'; saveArchiveOnly(t, n); };
+}
+function tally(list, poll, eligible, roOver){
+  const st = collectStats(list, POINTS, eligible), ro = roOver || countriesOf(poll);
   const tot = {}, tw = {}; eligible.forEach(c=>{ tot[c]=st[c].tot; tw[c]=st[c].cnt[12]||0; });
   const order = eligible.slice().sort((a,b)=>tot[b]-tot[a] || tieCmp(a,b,st) || ro.indexOf(a)-ro.indexOf(b));
   const max = Math.max(1,...Object.values(tot));
@@ -830,8 +939,8 @@ function tally(list, poll, eligible){
       <span class="sb-bar"><i style="width:${tot[c]/max*100}%"></i></span></div>`; }).join('')
     : '<p class="soft" style="margin:0">Pick the countries for this show first.</p>';
 }
-function tallyOverall(pub, jur, poll, eligible, hasJury){
-  const ps = collectStats(pub, POINTS, eligible), js = collectStats(jur, POINTS, eligible), ro = countriesOf(poll);
+function tallyOverall(pub, jur, poll, eligible, hasJury, roOver){
+  const ps = collectStats(pub, POINTS, eligible), js = collectStats(jur, POINTS, eligible), ro = roOver || countriesOf(poll);
   const P={}, J={}; eligible.forEach(c=>{ P[c]=ps[c].tot; J[c]=js[c].tot; });
   const tot = c=>P[c]+J[c];
   const order = eligible.slice().sort((a,b)=>tot(b)-tot(a) || P[b]-P[a] || tieCmp(a,b,ps) || ro.indexOf(a)-ro.indexOf(b));
@@ -870,8 +979,13 @@ function pickerHTML(pk){
   const selCount = cont=>pk.sel.filter(c=>continentOf(c)===cont).length;
   const chips = pk.sel.length ? `<div class="pk-chips">${pk.sel.map(c=>`<span class="pk-chip">${heartFlag(c,18)} ${esc(c)}<button data-pkrm="${esc(c)}" aria-label="Remove ${esc(c)}">✕</button></span>`).join('')}</div>` : '';
   let body;
-  if(!pk.cont){
-    body = `<div class="pk-grid">${CONTINENTS.map(ct=>`<button class="pk-btn" data-pkcont="${ct}">${ct}<small>${selCount(ct)?selCount(ct)+' selected':WORLD.filter(w=>w[3]===ct).length+' countries'}</small></button>`).join('')}</div>`;
+  const q = (pk.q||'').trim().toLowerCase();
+  const search = `<input type="search" id="pkq" placeholder="Search a country…" value="${esc(pk.q||'')}" autocomplete="off" style="margin-top:12px">`;
+  if(q){
+    const hits = WORLD.filter(w=>w[1].toLowerCase().includes(q) || w[2].toLowerCase().includes(q)).map(w=>w[1]).sort((a,b)=>a.localeCompare(b));
+    body = search + (hits.length ? hits.map(c=>{ const on = pk.sel.includes(c); return `<button class="crow ${on?'has':''}" data-pkc="${esc(c)}"><span class="fl" style="display:flex">${heartFlag(c,26)}</span><span class="nm">${esc(c)}</span><span class="pv">${on?'✓':''}</span></button>`; }).join('') : '<p class="small soft" style="margin:10px 0 0">No country found.</p>');
+  } else if(!pk.cont){
+    body = search + `<div class="pk-grid">${CONTINENTS.map(ct=>`<button class="pk-btn" data-pkcont="${ct}">${ct}<small>${selCount(ct)?selCount(ct)+' selected':WORLD.filter(w=>w[3]===ct).length+' countries'}</small></button>`).join('')}</div>`;
   } else if(!pk.half){
     const hv = halvesOf(pk.cont);
     const selIn = g=>g.list.filter(c=>pk.sel.includes(c)).length;
@@ -887,6 +1001,8 @@ function pickerHTML(pk){
     <div class="row" style="margin-top:16px"><button class="btn btn-white" data-pkcancel>Cancel</button><button class="btn btn-cobalt" data-pkok ${pk.sel.length?'':'disabled'}>Confirm</button></div></div>`;
 }
 function bindPicker(pk, onOk){
+  const qi = document.getElementById('pkq');
+  if(qi){ qi.oninput = ()=>{ const pos = qi.selectionStart; pk.q = qi.value; render(); const n = document.getElementById('pkq'); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(e){} } }; }
   app.querySelectorAll('[data-pkcont]').forEach(b=>b.onclick=()=>{ pk.cont=b.dataset.pkcont; pk.half=null; render(); });
   app.querySelectorAll('[data-pkhalf]').forEach(b=>b.onclick=()=>{ pk.half=b.dataset.pkhalf; render(); });
   app.querySelectorAll('[data-pkback]').forEach(b=>b.onclick=()=>{ if(b.dataset.pkback==='cont'){ pk.cont=null; pk.half=null; } else pk.half=null; render(); });
@@ -932,6 +1048,9 @@ function renderSettings(top){
         <input type="range" id="bgdim" min="0" max="90" value="${Math.round((1-dim)*100)}" style="width:100%">
         <button class="link" id="bgdel" style="margin-top:8px;color:var(--danger)">Remove background</button>`:''}
     </div>
+    <div class="panel"><h3>Participants link</h3><p class="small soft" style="margin:4px 0 8px">Before voting, people are asked if they’ve watched all performances. This link takes them to the page with all participants and songs.</p>
+      <div class="row" style="flex-wrap:nowrap"><input type="text" id="plink" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="https://…" value="${esc(S.cfg.links.participants||'')}">
+      <button class="btn btn-white" id="saveplink" style="padding:10px 14px;flex:none">Save</button></div></div>
     <div class="panel"><h3>Start page buttons</h3><p class="small soft" style="margin:4px 0 0">Choose which buttons people see first.</p>
       ${homeRow('public','Public Voting')}${homeRow('jury','Jury')}${homeRow('nf','National Final')}</div>
     <div class="panel"><h3>Jury code</h3>
@@ -940,6 +1059,9 @@ function renderSettings(top){
       <button class="btn btn-white" id="savecode" style="padding:10px 14px;flex:none">Save</button></div></div>`;
 }
 function bindSettings(){
+  document.getElementById('saveplink').onclick = ()=>{ let v = document.getElementById('plink').value.trim();
+    if(v && !/^https?:\/\//i.test(v)) v = 'https://' + v;
+    saveCfg({links:{participants:v}}, v?'Participants link saved.':'Participants link removed.'); };
   document.getElementById('savecode').onclick = ()=>saveJuryCode(document.getElementById('newcode').value);
   app.querySelectorAll('[data-home]').forEach(b=>b.onclick=()=>{ const [k,v]=b.dataset.home.split(':'); if((v==='1')===cfgGet('home',k)) return;
     saveCfg({home:{[k]:v==='1'}}, `${{public:'Public Voting',jury:'Jury',nf:'National Final'}[k]} button is now ${v==='1'?'visible':'hidden'}.`); });
@@ -964,7 +1086,7 @@ function adminTop(){
 function bindAdminTop(){
   backBtn('','');
   document.getElementById('out').onclick = ()=>signOut(auth);
-  app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{ S.adminTab=b.dataset.t; S.confirmDel=null; S.msg=null; S.pk=null; render(); });
+  app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{ S.adminTab=b.dataset.t; S.confirmDel=null; S.msg=null; S.pk=null; S.archView=null; render(); });
 }
 function renderAdmin(){
   const back = `<button class="link back" id="back">← Voting page</button>`;
@@ -1058,8 +1180,10 @@ function renderAdmin(){
     </div>
     ${picker}
     <div class="tabs" style="flex-wrap:wrap;border-radius:18px"><button data-s="overall" class="${S.adminSub==='overall'?'on':''}">Overall</button><button data-s="public" class="${S.adminSub==='public'?'on':''}">Public</button>${hasJury?`<button data-s="jury" class="${S.adminSub==='jury'?'on':''}">Jury</button>`:''}<button data-s="people" class="${S.adminSub==='people'?'on':''}">Who voted what</button></div>
-    <div class="panel">${body}</div>`;
+    <div class="panel">${body}</div>
+    ${archivePanel(t, hasJury)}`;
   bindAdminTop();
+  bindArchive(t);
   app.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{ S.adminSub=b.dataset.s; render(); });
   app.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{
     const s=b.dataset.st; if(s===st) return;
