@@ -68,6 +68,7 @@
   .pill.todo{background:var(--sun)}
 
   /* Forms */
+  .ro-num{width:46px!important;flex:none;padding:6px 4px!important;text-align:center;font-weight:700;font-size:16px!important;border-radius:10px!important}
   input[type=text],input[type=search],textarea,select{font:inherit;font-size:16px;width:100%;padding:12px 14px;border:2px solid var(--ink);border-radius:14px;background:var(--surface);color:var(--ink);outline:none}
   input[type=text]:focus,input[type=search]:focus,textarea:focus,select:focus{box-shadow:0 0 0 4px var(--cobalt-soft);border-color:var(--cobalt)}
   input.title-input{font-size:26px;font-weight:800;letter-spacing:-.02em;border:none;border-bottom:2.5px solid var(--ink);border-radius:0;padding:6px 0;background:transparent}
@@ -752,8 +753,8 @@ function renderAdminNF(top){
       <label class="field">Country</label>
       <div class="row" style="flex-wrap:nowrap;align-items:center"><span style="flex:1;font-weight:600;font-size:17px">${d.country?`${esc(d.country)} ${heartFlag(d.country,26)}`:'<span class="soft" style="font-weight:500">No country chosen yet</span>'}</span>
         <button class="btn btn-white" id="nfpickc" style="padding:10px 14px;flex:none">${d.country?'Change':'Choose country'}</button></div>
-      <label class="field">Songs in running order</label>
-      ${d.songs.map((s,i)=>`<div class="qcard" style="margin-top:10px;padding:12px"><div class="qhead" style="margin-bottom:8px"><span class="qnum">${i+1}</span>
+      <label class="field">Songs in running order</label><p class="small soft" style="margin:0">Type a number in the box to move a song to that place.</p>
+      ${d.songs.map((s,i)=>`<div class="qcard" style="margin-top:10px;padding:12px"><div class="qhead" style="margin-bottom:8px"><input type="text" class="ro-num" inputmode="numeric" pattern="[0-9]*" data-songpos="${i}" value="${i+1}" aria-label="Running order of song ${i+1}">
           <span class="row" style="gap:4px">${i>0?`<button class="x" data-up="${i}" aria-label="Move up">↑</button>`:''}${i<d.songs.length-1?`<button class="x" data-down="${i}" aria-label="Move down">↓</button>`:''}<button class="x" data-rm="${i}" aria-label="Remove song">✕</button></span></div>
         <input type="text" data-artist="${i}" placeholder="Artist" value="${esc(s.artist)}">
         <input type="text" data-song="${i}" placeholder="Song" value="${esc(s.song)}" style="margin-top:8px"></div>`).join('')}
@@ -774,6 +775,7 @@ function bindAdminNF(){
   app.querySelectorAll('[data-artist]').forEach(el=>el.oninput=e=>{ d.songs[+el.dataset.artist].artist=e.target.value; });
   app.querySelectorAll('[data-song]').forEach(el=>el.oninput=e=>{ d.songs[+el.dataset.song].song=e.target.value; });
   app.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{ d.songs.splice(+b.dataset.rm,1); render(); });
+  bindRoNums('[data-songpos]', 'songpos', d.songs);
   app.querySelectorAll('[data-up]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.up; [d.songs[i-1],d.songs[i]]=[d.songs[i],d.songs[i-1]]; render(); });
   app.querySelectorAll('[data-down]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.down; [d.songs[i+1],d.songs[i]]=[d.songs[i],d.songs[i+1]]; render(); });
   const add=document.getElementById('addsong'); if(add) add.onclick=()=>{ d.songs.push({id:'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),artist:'',song:''}); render(); };
@@ -1000,6 +1002,22 @@ function pickerHTML(pk){
     ${chips}${body}
     <div class="row" style="margin-top:16px"><button class="btn btn-white" data-pkcancel>Cancel</button><button class="btn btn-cobalt" data-pkok ${pk.sel.length?'':'disabled'}>Confirm</button></div></div>`;
 }
+/* Type a running-order number: the item moves to that place, the others shift */
+function bindRoNums(sel, key, list){
+  app.querySelectorAll(sel).forEach(el=>{
+    el.onfocus = ()=>el.select();
+    const go = ()=>{
+      const from = +el.dataset[key]; let to = parseInt(el.value,10);
+      if(!to || isNaN(to)){ el.value = from+1; return; }
+      to = Math.max(1, Math.min(list.length, to)) - 1;
+      if(to===from){ el.value = from+1; return; }
+      const [it] = list.splice(from,1); list.splice(to,0,it);
+      const y = window.scrollY; render(); window.scrollTo(0,y);
+    };
+    el.onchange = go;
+    el.onkeydown = e=>{ if(e.key==='Enter'){ e.preventDefault(); el.blur(); } };
+  });
+}
 function bindPicker(pk, onOk){
   const qi = document.getElementById('pkq');
   if(qi){ qi.oninput = ()=>{ const pos = qi.selectionStart; pk.q = qi.value; render(); const n = document.getElementById('pkq'); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(e){} } }; }
@@ -1146,8 +1164,8 @@ function renderAdmin(){
     const L = S.editList.list, saved = S.cfg.countries.final || [];
     const dirty = JSON.stringify(L)!==JSON.stringify(saved);
     picker = S.pk && S.pk.target==='final' ? pickerHTML(S.pk) : `<div class="panel"><div class="spread"><h3>Countries in this show</h3><b>${L.length}</b></div>
-      <p class="small soft" style="margin:6px 0 8px">Any country can take part. The order below is the running order.</p>
-      ${L.map((c,i)=>`<div class="ro-row"><span class="rk" style="width:24px;color:var(--soft);font-weight:700;font-size:13px">${String(i+1).padStart(2,'0')}</span>${heartFlag(c,24)}<span style="flex:1;font-weight:600">${esc(c)}</span>
+      <p class="small soft" style="margin:6px 0 8px">Any country can take part. The order below is the running order. Type a number in the box to move a country to that place.</p>
+      ${L.map((c,i)=>`<div class="ro-row"><input type="text" class="ro-num" inputmode="numeric" pattern="[0-9]*" data-ropos="${i}" value="${i+1}" aria-label="Running order of ${esc(c)}">${heartFlag(c,24)}<span style="flex:1;font-weight:600">${esc(c)}</span>
         ${i>0?`<button class="x" data-roup="${i}" aria-label="Move up">↑</button>`:''}${i<L.length-1?`<button class="x" data-rodown="${i}" aria-label="Move down">↓</button>`:''}<button class="x" data-rorm="${i}" aria-label="Remove">✕</button></div>`).join('')}
       <button class="btn btn-white btn-block" id="pickfinal" style="margin-top:14px">Choose countries</button>
       ${dirty?'<p class="small" style="margin:10px 0 0;color:#B0142B;font-weight:600">Not saved yet.</p>':''}
@@ -1207,6 +1225,7 @@ function renderAdmin(){
     app.querySelectorAll('[data-roup]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.roup; [L[i-1],L[i]]=[L[i],L[i-1]]; render(); });
     app.querySelectorAll('[data-rodown]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.rodown; [L[i+1],L[i]]=[L[i],L[i+1]]; render(); });
     app.querySelectorAll('[data-rorm]').forEach(b=>b.onclick=()=>{ L.splice(+b.dataset.rorm,1); render(); });
+    bindRoNums('[data-ropos]', 'ropos', L);
     const pf = document.getElementById('pickfinal'); if(pf) pf.onclick = ()=>{ S.pk = { target:'final', multi:true, sel:[...L], cont:null, half:null }; render(); };
     if(S.pk && S.pk.target==='final') bindPicker(S.pk, sel=>{ S.editList.list = [...L.filter(c=>sel.includes(c)), ...sel.filter(c=>!L.includes(c))]; });
   }
