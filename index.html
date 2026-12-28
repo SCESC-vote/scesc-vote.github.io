@@ -222,7 +222,7 @@ const POLLS = {
   sf1:   { title:'Semi-Final 1', fixed:SF1, locked:["Albania","Poland"], juryFrom:SF1 },
   sf2:   { title:'Semi-Final 2', fixed:SF2, locked:["Switzerland","Australia","Sweden"], juryFrom:SF2 },
   lmt:   { title:'LAST FINAL TICKET SHOW', note:'Every country that didn’t qualify gets a second chance. The top 2 make it to the final. Public vote only.' },
-  final: { title:'Grand Final', get juryFrom(){ return [...ALL, ...countriesOf('final').filter(c=>!ALL.includes(c))]; } }
+  final: { title:'Grand Final', get juryFrom(){ const j = (S.cfg.countries && S.cfg.countries.juryFinal) || []; return j.length ? j : [...countriesOf('final')]; } }
 };
 const DEFAULT_TITLES = Object.fromEntries(Object.entries(POLLS).map(([k,p])=>[k,p.title]));
 const DEFAULT_CFG = {
@@ -869,7 +869,9 @@ async function startNewRound(t, oldName, newName){
     const refs = [ ...pub.map(v=>doc(db,'votes',v.id)), ...jur.map(v=>doc(db,'juryVotes',v.id)),
       ...S.juryTaken.filter(x=>x.poll===t).map(x=>doc(db,'juryTaken', t+'_'+keyOf(x.country))) ];
     for(let i=0;i<refs.length;i+=400){ const b = writeBatch(db); refs.slice(i,i+400).forEach(r=>b.delete(r)); await b.commit(); }
-    if(newName) await saveCfg({titles:{[t]:newName}});
+    const patch = newName ? {titles:{[t]:newName}} : {};
+    if(t==='final') patch.countries = {juryFinal:[]};
+    if(Object.keys(patch).length) await saveCfg(patch);
     S.msg={ok:true,t:`“${oldName}” is saved in the archive. ${newName?`“${newName}” is ready`:'The show is empty'} for the new round.`};
   }catch(e){ S.msg={ok:false,t:'The archive was saved, but not every old vote could be cleared. Tap “Start a new round” again.'}; }
   S.confirmDel=null; S.archView=null; render();
@@ -1170,6 +1172,13 @@ function renderAdmin(){
       <button class="btn btn-white btn-block" id="pickfinal" style="margin-top:14px">Choose countries</button>
       ${dirty?'<p class="small" style="margin:10px 0 0;color:#B0142B;font-weight:600">Not saved yet.</p>':''}
       <button class="btn btn-cobalt btn-block" id="savelist" style="margin-top:10px">Save countries</button></div>`;
+    const JL = (S.cfg.countries && S.cfg.countries.juryFinal) || [];
+    if(S.pk && S.pk.target==='juryfinal') picker = pickerHTML(S.pk);
+    else if(!(S.pk && S.pk.target==='final')) picker += `<div class="panel"><div class="spread"><h3>Jury countries</h3><b>${JL.length || L.length}</b></div>
+      <p class="small soft" style="margin:6px 0 8px">${JL.length ? 'Only these countries can vote as a jury in this show.' : 'Right now every country in this show can vote as a jury. Choose jury countries if others should vote too, for example countries that didn’t qualify.'}</p>
+      ${JL.length ? `<div class="pk-chips">${JL.map(c=>`<span class="pk-chip">${heartFlag(c,18)} ${esc(c)}</span>`).join('')}</div>` : ''}
+      <button class="btn btn-white btn-block" id="pickjury" style="margin-top:12px">Choose jury countries</button>
+      ${JL.length ? '<button class="btn btn-white btn-block" id="resetjury" style="margin-top:10px">Use the countries in this show</button>' : ''}</div>`;
   }
   else if(!p.fixed){
     if(!S.editList || S.editList.poll!==t){
@@ -1228,6 +1237,10 @@ function renderAdmin(){
     bindRoNums('[data-ropos]', 'ropos', L);
     const pf = document.getElementById('pickfinal'); if(pf) pf.onclick = ()=>{ S.pk = { target:'final', multi:true, sel:[...L], cont:null, half:null }; render(); };
     if(S.pk && S.pk.target==='final') bindPicker(S.pk, sel=>{ S.editList.list = [...L.filter(c=>sel.includes(c)), ...sel.filter(c=>!L.includes(c))]; });
+    const JL = (S.cfg.countries && S.cfg.countries.juryFinal) || [];
+    const pj = document.getElementById('pickjury'); if(pj) pj.onclick = ()=>{ S.pk = { target:'juryfinal', multi:true, sel:[...(JL.length?JL:countriesOf('final'))], cont:null, half:null }; render(); };
+    const rj = document.getElementById('resetjury'); if(rj) rj.onclick = ()=>saveCfg({countries:{juryFinal:[]}}, 'Every country in this show can vote as a jury now.');
+    if(S.pk && S.pk.target==='juryfinal') bindPicker(S.pk, sel=>{ saveCfg({countries:{juryFinal:[...sel].sort((a,b)=>a.localeCompare(b))}}, `Saved ${sel.length} jury countries.`); });
   }
   app.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{ S.confirmDel=b.dataset.del; render(); });
   app.querySelectorAll('[data-delno]').forEach(b=>b.onclick=()=>{ S.confirmDel=null; render(); });
