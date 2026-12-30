@@ -257,7 +257,7 @@ function keyOf(c){ return c.replace(/ /g,'-'); }
 function cleanCode(s){ return String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,''); }
 
 const app = document.getElementById('app');
-const S = { user:null, ready:false, cfgReady:false, cfg:DEFAULT_CFG, view:'start', poll:null, slots:null, sel:0, myVotes:{},
+const S = { adj:{}, adjForm:null, user:null, ready:false, cfgReady:false, cfg:DEFAULT_CFG, view:'start', poll:null, slots:null, sel:0, myVotes:{},
   juryCode: store('scesc-jury-code')||'', juryOk:false, juryTaken:[], myJury:{}, jf:null,
   nf:{items:{}}, nfReady:false, myNF:{}, nfId:null, nfSel:null, nfDraft:null, nfSub:'board', nfVotes:[],
   admin:false, votes:[], juryVotes:[], hostCode:'', adminTab:'sf1', adminSub:'overall', unsub:[], adminErr:null, confirmDel:null, editList:null, msg:null };
@@ -808,7 +808,9 @@ function startAdmin(){
   S.unsub.push(onSnapshot(collection(db,'votes'), snap=>{ S.votes = snap.docs.map(d=>({id:d.id, ...d.data()})); S.adminErr=null; if(S.view==='admin') render(); }, fail));
   S.unsub.push(onSnapshot(collection(db,'juryVotes'), snap=>{ S.juryVotes = snap.docs.map(d=>({id:d.id, ...d.data()})); if(S.view==='admin') render(); }, ()=>{}));
   S.unsub.push(onSnapshot(collection(db,'nfVotes'), snap=>{ S.nfVotes = snap.docs.map(d=>({id:d.id, ...d.data()})); if(S.view==='admin') render(); }, ()=>{}));
-  S.unsub.push(onSnapshot(collection(db,'hostOnly'), snap=>{ S.archive = snap.docs.filter(d=>d.id.startsWith('arch_')).map(d=>({id:d.id, ...d.data()})).sort((a,b)=>(b.at||0)-(a.at||0)); if(S.view==='admin') render(); }, ()=>{}));
+  S.unsub.push(onSnapshot(collection(db,'hostOnly'), snap=>{ S.archive = snap.docs.filter(d=>d.id.startsWith('arch_')).map(d=>({id:d.id, ...d.data()})).sort((a,b)=>(b.at||0)-(a.at||0));
+    const adj = {}; snap.docs.filter(d=>d.id.startsWith('adj_')).forEach(d=>{ adj[d.id.slice(4)] = (d.data().items)||[]; }); S.adj = adj;
+    if(S.view==='admin') render(); }, ()=>{}));
   S.unsub.push(onSnapshot(doc(db,'hostOnly','settings'), d=>{ S.hostCode = (d.exists() && d.data().juryCode) || ''; if(S.view==='admin') render(); }, ()=>{}));
 }
 function stopAdmin(){ S.unsub.forEach(u=>u()); S.unsub=[]; S.votes=[]; S.juryVotes=[]; S.nfVotes=[]; }
@@ -818,7 +820,7 @@ async function saveArchiveOnly(t, name){
   const pub = S.votes.filter(v=>v.poll===t && Array.isArray(v.points));
   const jur = S.juryVotes.filter(v=>v.poll===t && Array.isArray(v.points));
   const snap = { poll:t, title:name, at:Date.now(), countries:[...countriesOf(t)], locked:[...lockedOf(t)],
-    public: pub.map(v=>({ name:v.name||'', points:v.points })), jury: jur.map(v=>({ country:v.country||'', points:v.points, host: v.code==='HOST' })) };
+    public: pub.map(v=>({ name:v.name||'', points:v.points })), jury: jur.map(v=>({ country:v.country||'', points:v.points, host: v.code==='HOST' })), adj:[...(S.adj[t]||[])] };
   try{ await setDoc(doc(db,'hostOnly','arch_'+t+'_'+snap.at), snap); S.msg={ok:true,t:`Saved “${name}” to the archive. The votes are still there.`}; }
   catch(e){ S.msg={ok:false,t:'Couldn’t save to the archive. Try again.'}; }
   S.confirmDel=null; render();
@@ -862,19 +864,84 @@ async function startNewRound(t, oldName, newName){
   const pub = S.votes.filter(v=>v.poll===t && Array.isArray(v.points));
   const jur = S.juryVotes.filter(v=>v.poll===t && Array.isArray(v.points));
   const snap = { poll:t, title:oldName || p.title, at:Date.now(), countries:[...countriesOf(t)], locked:[...lockedOf(t)],
-    public: pub.map(v=>({ name:v.name||'', points:v.points })), jury: jur.map(v=>({ country:v.country||'', points:v.points, host: v.code==='HOST' })) };
+    public: pub.map(v=>({ name:v.name||'', points:v.points })), jury: jur.map(v=>({ country:v.country||'', points:v.points, host: v.code==='HOST' })), adj:[...(S.adj[t]||[])] };
   try{ await setDoc(doc(db,'hostOnly','arch_'+t+'_'+snap.at), snap); }
   catch(e){ S.msg={ok:false,t:'Couldn’t save the archive, so nothing was cleared. Try again.'}; S.confirmDel=null; render(); return; }
   try{
     const refs = [ ...pub.map(v=>doc(db,'votes',v.id)), ...jur.map(v=>doc(db,'juryVotes',v.id)),
       ...S.juryTaken.filter(x=>x.poll===t).map(x=>doc(db,'juryTaken', t+'_'+keyOf(x.country))) ];
     for(let i=0;i<refs.length;i+=400){ const b = writeBatch(db); refs.slice(i,i+400).forEach(r=>b.delete(r)); await b.commit(); }
+    if((S.adj[t]||[]).length) await deleteDoc(doc(db,'hostOnly','adj_'+t));
     const patch = newName ? {titles:{[t]:newName}} : {};
     if(t==='final') patch.countries = {juryFinal:[]};
     if(Object.keys(patch).length) await saveCfg(patch);
     S.msg={ok:true,t:`“${oldName}” is saved in the archive. ${newName?`“${newName}” is ready`:'The show is empty'} for the new round.`};
   }catch(e){ S.msg={ok:false,t:'The archive was saved, but not every old vote could be cleared. Tap “Start a new round” again.'}; }
   S.confirmDel=null; S.archView=null; render();
+}
+/* ----- Bonus points & minus % (host only) ----- */
+function adjPanel(t, elig, hasJury){
+  const items = S.adj[t] || [];
+  const f = S.adjForm && S.adjForm.poll===t ? S.adjForm : null;
+  const label = x=> x.type==='bonus' ? `${x.value>0?'+':''}${x.value} bonus points` : `−${x.value}% of ${x.of==='all'?'overall':x.of==='jury'?'jury':'public'} points`;
+  const list = items.length ? items.map(x=>`<div class="ro-row">${heartFlag(x.country,24)}<span style="flex:1;min-width:0"><b>${esc(x.country)}</b><br><span class="small" style="font-weight:700;color:${x.type==='bonus'?'#0E7A4D':'#B0142B'}">${label(x)}</span>${x.note?`<span class="small soft"> · ${esc(x.note)}</span>`:''}</span>
+      <button class="x" data-adjrm="${esc(x.id)}" aria-label="Remove">✕</button></div>`).join('') : '<p class="small soft" style="margin:8px 0 0">No bonus or minus points yet.</p>';
+  let form = '';
+  if(f){
+    form = `<div style="margin-top:14px;padding:14px;border:2px solid var(--ink);border-radius:16px">
+      <label class="field" style="margin-top:0">What do you want to give?</label>
+      <div class="typepick" style="margin-top:0"><button data-adjtype="bonus" class="${f.type==='bonus'?'on':''}">+ Bonus points</button><button data-adjtype="pct" class="${f.type==='pct'?'on':''}">− Minus %</button></div>
+      <label class="field" for="adjval">${f.type==='bonus'?'How many bonus points?':'How many percent?'}</label>
+      <input type="text" id="adjval" inputmode="numeric" pattern="[0-9]*" value="${esc(f.value)}" placeholder="${f.type==='bonus'?'e.g. 15':'e.g. 20'}">
+      ${f.type==='pct'?`<label class="field">Take it from</label><div class="typepick" style="margin-top:0"><button data-adjof="public" class="${f.of==='public'?'on':''}">Public points</button>${hasJury?`<button data-adjof="jury" class="${f.of==='jury'?'on':''}">Jury points</button><button data-adjof="all" class="${f.of==='all'?'on':''}">Overall points</button>`:''}</div>`:''}
+      <label class="field" for="adjnote">Reason (optional)</label>
+      <input type="text" id="adjnote" maxlength="60" value="${esc(f.note)}" placeholder="${f.type==='bonus'?'e.g. Voted in the first 48 hours':'e.g. Didn’t vote'}">
+      <div class="spread" style="margin-top:14px"><label class="field" style="margin:0">Countries</label><span class="small"><button class="link" data-adjall>All</button> · <button class="link" data-adjnone>None</button></span></div>
+      <div class="pk-chips" style="margin-top:8px">${elig.map(c=>{ const on=f.sel.includes(c); return `<button class="pk-chip" data-adjc="${esc(c)}" aria-pressed="${on}" style="padding:4px 10px;${on?'background:var(--ink);color:#fff':''}">${heartFlag(c,18)} ${esc(c)}</button>`; }).join('')}</div>
+      <div id="adjerr" class="err"></div>
+      <div class="row" style="margin-top:12px"><button class="btn btn-cobalt" id="adjsave" style="padding:10px 16px">${f.type==='bonus'?'Give bonus points':'Take away points'}</button><button class="link" id="adjcancel">Cancel</button></div></div>`;
+  }
+  return `<div class="panel"><div class="spread"><h3>Bonus & minus points</h3><b>${items.length}</b></div>
+    <p class="small soft" style="margin:4px 0 4px">Give bonus points or take away a percentage. It’s added to the Overall result. Tap ✕ to remove one again.</p>
+    ${list}
+    ${f ? form : `<button class="btn btn-white btn-block" id="adjnew" style="margin-top:14px">+ Add bonus or minus points</button>`}
+    ${items.length && !f ? (S.confirmDel==='adjall:'+t ? `<div class="row" style="margin-top:10px"><span class="small" style="font-weight:600">Remove all of them?</span><button class="btn btn-danger" id="adjclearyes" style="padding:7px 12px;font-size:14px">Yes, remove all</button><button class="link" data-delno>Cancel</button></div>` : `<button class="link" id="adjclear" style="margin-top:10px">Remove all</button>`) : ''}
+  </div>`;
+}
+async function saveAdj(t, items, okMsg){
+  try{ if(items.length) await setDoc(doc(db,'hostOnly','adj_'+t), {items, updated:Date.now()}); else await deleteDoc(doc(db,'hostOnly','adj_'+t));
+    S.adj[t] = items; S.msg = {ok:true, t:okMsg}; }
+  catch(e){ S.msg = {ok:false, t:'Couldn’t save. Check your connection and try again.'}; }
+  render();
+}
+function bindAdj(t, elig){
+  const items = S.adj[t] || [];
+  const f = S.adjForm && S.adjForm.poll===t ? S.adjForm : null;
+  const nw = document.getElementById('adjnew'); if(nw) nw.onclick = ()=>{ S.adjForm = { poll:t, type:'bonus', value: store('scesc-bonus')||'15', of:'public', note:'', sel:[] }; render(); };
+  app.querySelectorAll('[data-adjrm]').forEach(b=>b.onclick=()=>{ const x = items.find(i=>i.id===b.dataset.adjrm); saveAdj(t, items.filter(i=>i.id!==b.dataset.adjrm), x?`Removed from ${x.country}.`:'Removed.'); });
+  const cl = document.getElementById('adjclear'); if(cl) cl.onclick = ()=>{ S.confirmDel='adjall:'+t; render(); };
+  const cy = document.getElementById('adjclearyes'); if(cy) cy.onclick = ()=>{ S.confirmDel=null; saveAdj(t, [], 'All bonus and minus points removed.'); };
+  if(!f) return;
+  const keep = ()=>{ const v=document.getElementById('adjval'), n=document.getElementById('adjnote'); if(v) f.value=v.value; if(n) f.note=n.value; };
+  const rerender = ()=>{ keep(); const y=window.scrollY; render(); window.scrollTo(0,y); };
+  app.querySelectorAll('[data-adjtype]').forEach(b=>b.onclick=()=>{ if(f.type===b.dataset.adjtype) return; keep(); f.type=b.dataset.adjtype; f.value = f.type==='bonus' ? (store('scesc-bonus')||'15') : (store('scesc-pct')||'20'); f.note=''; const y=window.scrollY; render(); window.scrollTo(0,y); });
+  app.querySelectorAll('[data-adjof]').forEach(b=>b.onclick=()=>{ f.of=b.dataset.adjof; rerender(); });
+  app.querySelectorAll('[data-adjc]').forEach(b=>b.onclick=()=>{ const c=b.dataset.adjc; f.sel = f.sel.includes(c) ? f.sel.filter(x=>x!==c) : [...f.sel, c]; rerender(); });
+  const al = app.querySelector('[data-adjall]'); if(al) al.onclick = ()=>{ f.sel=[...elig]; rerender(); };
+  const no = app.querySelector('[data-adjnone]'); if(no) no.onclick = ()=>{ f.sel=[]; rerender(); };
+  document.getElementById('adjcancel').onclick = ()=>{ S.adjForm=null; render(); };
+  document.getElementById('adjsave').onclick = ()=>{
+    keep(); const err = document.getElementById('adjerr');
+    const val = parseInt(String(f.value).replace(/[^0-9]/g,''),10);
+    if(!val){ err.textContent = f.type==='bonus' ? 'Enter how many bonus points.' : 'Enter how many percent.'; return; }
+    if(f.type==='pct' && val>100){ err.textContent = 'You can take away at most 100%.'; return; }
+    if(!f.sel.length){ err.textContent = 'Tap at least one country.'; return; }
+    store(f.type==='bonus'?'scesc-bonus':'scesc-pct', String(val));
+    const now = Date.now().toString(36);
+    const add = f.sel.map((c,i)=>({ id: now+'_'+i+Math.random().toString(36).slice(2,5), country:c, type:f.type, value:val, of: f.type==='pct'?f.of:'', note:(f.note||'').trim() }));
+    const n = f.sel.length; S.adjForm = null;
+    saveAdj(t, [...items, ...add], f.type==='bonus' ? `+${val} bonus points for ${n===1?f.sel[0]:n+' countries'}.` : `−${val}% for ${n===1?f.sel[0]:n+' countries'}.`);
+  };
 }
 function archivePanel(t, hasJury){
   const list = (S.archive||[]).filter(a=>a.poll===t);
@@ -886,7 +953,7 @@ function archivePanel(t, hasJury){
     const pub = a.public||[], jur = a.jury||[], sub = S.archSub||'overall', aj = jur.length>0 || hasJury;
     const body = sub==='public' ? tally(pub, t, elig, a.countries)
       : sub==='jury' ? tally(jur, t, elig, a.countries)
-      : tallyOverall(pub, jur, t, elig, aj, a.countries);
+      : tallyOverall(pub, jur, t, elig, aj, a.countries, a.adj||[]);
     view = `<div style="border-top:2.5px solid var(--ink);margin:16px -20px 0;padding:16px 20px 0">
       <div class="spread"><div><h3>${esc(a.title)}</h3><p class="small soft" style="margin:2px 0 0">Saved ${when(a.at)} · ${pub.length} public${aj?`, ${jur.length} jury`:''}</p></div><button class="link" data-archclose>Close</button></div>
       <div class="tabs" style="margin-top:10px"><button data-archsub="overall" class="${sub==='overall'?'on':''}">Overall</button><button data-archsub="public" class="${sub==='public'?'on':''}">Public</button>${aj?`<button data-archsub="jury" class="${sub==='jury'?'on':''}">Jury</button>`:''}</div>
@@ -943,17 +1010,33 @@ function tally(list, poll, eligible, roOver){
       <span class="sb-bar"><i style="width:${tot[c]/max*100}%"></i></span></div>`; }).join('')
     : '<p class="soft" style="margin:0">Pick the countries for this show first.</p>';
 }
-function tallyOverall(pub, jur, poll, eligible, hasJury, roOver){
+/* Bonus points and minus % for one country. Several minus % on the same part add up (20% + 10% = 30%, max 100%). */
+function applyAdj(c, P, J, items){
+  const mine = (items||[]).filter(x=>x.country===c);
+  const pct = of=>Math.min(100, mine.filter(x=>x.type==='pct' && x.of===of).reduce((s,x)=>s+(+x.value||0),0));
+  const pp = pct('public'), pj = pct('jury'), pa = pct('all');
+  const P2 = P - Math.round(P*pp/100), J2 = J - Math.round(J*pj/100);
+  const base = P2 + J2, afterAll = base - Math.round(base*pa/100);
+  const bonus = mine.filter(x=>x.type==='bonus').reduce((s,x)=>s+(+x.value||0),0);
+  const notes = [];
+  if(pp) notes.push(`−${pp}% public (−${P-P2})`);
+  if(pj) notes.push(`−${pj}% jury (−${J-J2})`);
+  if(pa) notes.push(`−${pa}% overall (−${base-afterAll})`);
+  if(bonus) notes.push(`${bonus>0?'+':''}${bonus} bonus`);
+  return { P:P2, J:J2, total: afterAll + bonus, notes, has: mine.length>0 };
+}
+function tallyOverall(pub, jur, poll, eligible, hasJury, roOver, adjItems){
   const ps = collectStats(pub, POINTS, eligible), js = collectStats(jur, POINTS, eligible), ro = roOver || countriesOf(poll);
-  const P={}, J={}; eligible.forEach(c=>{ P[c]=ps[c].tot; J[c]=js[c].tot; });
-  const tot = c=>P[c]+J[c];
+  const items = adjItems || S.adj[poll] || [];
+  const P={}, J={}, A={}; eligible.forEach(c=>{ A[c] = applyAdj(c, ps[c].tot, js[c].tot, items); P[c]=A[c].P; J[c]=A[c].J; });
+  const tot = c=>A[c].total;
   const order = eligible.slice().sort((a,b)=>tot(b)-tot(a) || P[b]-P[a] || tieCmp(a,b,ps) || ro.indexOf(a)-ro.indexOf(b));
-  const max = Math.max(1,...order.map(tot));
+  const max = Math.max(1,...order.map(c=>Math.max(tot(c), P[c]+J[c])));
   if(!order.length) return '<p class="soft" style="margin:0">Pick the countries for this show first.</p>';
   return `<p class="small soft" style="margin:0 0 6px">${hasJury?'Jury points and public points added together. Ties are broken the ESC way: more public points, then points from more public voters, then more 12s, 10s, 8s and so on, then earlier running order.':'This show has no jury, so this equals the public result.'}</p>` + order.map((c,i)=>{ const t=tot(c), rank=i+1, tb = tieNote(order, tot, i) && t>0;
     return `<div class="sb-row ${i===0&&t>0?'lead':''}"><span class="rk">${rank}</span><span class="fl">${flag(c)}</span>
-      <span class="nm">${esc(c)}<small>${hasJury?`Jury ${J[c]} · Public ${P[c]}`:`Public ${P[c]}`}${tb?' · tie-break':''}</small></span><span class="tot">${t}</span>
-      <span class="sb-bar"><i style="width:${hasJury?J[c]/max*100:0}%;background:var(--pink);float:left"></i><i style="width:${P[c]/max*100}%;float:left"></i></span></div>`; }).join('');
+      <span class="nm">${esc(c)}<small>${hasJury?`Jury ${js[c].tot!==J[c]?js[c].tot+'→':''}${J[c]} · `:''}Public ${ps[c].tot!==P[c]?ps[c].tot+'→':''}${P[c]}${tb?' · tie-break':''}</small>${A[c].notes.length?`<small style="font-weight:600">${A[c].notes.map(n=>`<span style="color:${n.startsWith('+')?'#0E7A4D':'#B0142B'}">${n}</span>`).join(' · ')}</small>`:''}</span><span class="tot">${t}</span>
+      <span class="sb-bar"><i style="width:${hasJury?Math.max(0,J[c])/max*100:0}%;background:var(--pink);float:left"></i><i style="width:${Math.max(0,P[c])/max*100}%;float:left"></i><i style="width:${Math.max(0,t-P[c]-J[c])/max*100}%;background:var(--sun);float:left"></i></span></div>`; }).join('');
 }
 function personRow(v, label, kind){
   const id = kind+':'+v.id;
@@ -1206,11 +1289,13 @@ function renderAdmin(){
       ${hasJury?`<label class="field">Jury voting</label>${statusPicker('data-jst', juryStatusOf(t))}`:'<p class="small soft" style="margin:12px 0 0">This show is public vote only. There’s no jury.</p>'}
     </div>
     ${picker}
+    ${adjPanel(t, elig, hasJury)}
     <div class="tabs" style="flex-wrap:wrap;border-radius:18px"><button data-s="overall" class="${S.adminSub==='overall'?'on':''}">Overall</button><button data-s="public" class="${S.adminSub==='public'?'on':''}">Public</button>${hasJury?`<button data-s="jury" class="${S.adminSub==='jury'?'on':''}">Jury</button>`:''}<button data-s="people" class="${S.adminSub==='people'?'on':''}">Who voted what</button></div>
     <div class="panel">${body}</div>
     ${archivePanel(t, hasJury)}`;
   bindAdminTop();
   bindArchive(t);
+  bindAdj(t, elig);
   app.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{ S.adminSub=b.dataset.s; render(); });
   app.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{
     const s=b.dataset.st; if(s===st) return;
