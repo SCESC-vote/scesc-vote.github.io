@@ -902,7 +902,7 @@ function adjPanel(t, elig, hasJury){
       <div class="row" style="margin-top:12px"><button class="btn btn-cobalt" id="adjsave" style="padding:10px 16px">${f.type==='bonus'?'Give bonus points':'Take away points'}</button><button class="link" id="adjcancel">Cancel</button></div></div>`;
   }
   return `<div class="panel"><div class="spread"><h3>Bonus & minus points</h3><b>${items.length}</b></div>
-    <p class="small soft" style="margin:4px 0 4px">Give bonus points or take away a percentage. It’s added to the Overall result. Tap ✕ to remove one again.</p>
+    <p class="small soft" style="margin:4px 0 4px">Bonus points and minus % count in the Public points, so they show in the Public and Overall results. Tap ✕ to remove one again.</p>
     ${list}
     ${f ? form : `<button class="btn btn-white btn-block" id="adjnew" style="margin-top:14px">+ Add bonus or minus points</button>`}
     ${items.length && !f ? (S.confirmDel==='adjall:'+t ? `<div class="row" style="margin-top:10px"><span class="small" style="font-weight:600">Remove all of them?</span><button class="btn btn-danger" id="adjclearyes" style="padding:7px 12px;font-size:14px">Yes, remove all</button><button class="link" data-delno>Cancel</button></div>` : `<button class="link" id="adjclear" style="margin-top:10px">Remove all</button>`) : ''}
@@ -951,8 +951,8 @@ function archivePanel(t, hasJury){
   if(a){
     const elig = (a.countries||[]).filter(c=>!(a.locked||[]).includes(c));
     const pub = a.public||[], jur = a.jury||[], sub = S.archSub||'overall', aj = jur.length>0 || hasJury;
-    const body = sub==='public' ? tally(pub, t, elig, a.countries)
-      : sub==='jury' ? tally(jur, t, elig, a.countries)
+    const body = sub==='public' ? tally(pub, t, elig, a.countries, 'public', a.adj||[])
+      : sub==='jury' ? tally(jur, t, elig, a.countries, 'jury', a.adj||[])
       : tallyOverall(pub, jur, t, elig, aj, a.countries, a.adj||[]);
     view = `<div style="border-top:2.5px solid var(--ink);margin:16px -20px 0;padding:16px 20px 0">
       <div class="spread"><div><h3>${esc(a.title)}</h3><p class="small soft" style="margin:2px 0 0">Saved ${when(a.at)} · ${pub.length} public${aj?`, ${jur.length} jury`:''}</p></div><button class="link" data-archclose>Close</button></div>
@@ -999,15 +999,18 @@ function bindArchive(t){
     if(!n){ document.getElementById('so-err').textContent='Give the saved copy a name.'; return; }
     sy.disabled=true; sy.textContent='Saving…'; saveArchiveOnly(t, n); };
 }
-function tally(list, poll, eligible, roOver){
+function tally(list, poll, eligible, roOver, part, adjItems){
   const st = collectStats(list, POINTS, eligible), ro = roOver || countriesOf(poll);
-  const tot = {}, tw = {}; eligible.forEach(c=>{ tot[c]=st[c].tot; tw[c]=st[c].cnt[12]||0; });
+  const items = adjItems || S.adj[poll] || [];
+  const tot = {}, tw = {}, nt = {}; eligible.forEach(c=>{ tw[c]=st[c].cnt[12]||0;
+    if(part){ const a = applyAdj(c, part==='public'?st[c].tot:0, part==='jury'?st[c].tot:0, items); tot[c] = part==='public'?a.P:a.J; nt[c] = part==='public'?a.pubNotes:a.juryNotes; }
+    else { tot[c]=st[c].tot; nt[c]=[]; } });
   const order = eligible.slice().sort((a,b)=>tot[b]-tot[a] || tieCmp(a,b,st) || ro.indexOf(a)-ro.indexOf(b));
   const max = Math.max(1,...Object.values(tot));
   return order.length ? order.map((c,i)=>{ const rank = i+1; const tb = tieNote(order, x=>tot[x], i) && tot[c]>0;
     return `<div class="sb-row ${i===0&&tot[c]>0?'lead':''}"><span class="rk">${rank}</span><span class="fl">${flag(c)}</span>
-      <span class="nm">${esc(c)}<small>${st[c].givers} ${st[c].givers===1?'voter':'voters'}${tw[c]?` · ${tw[c]}× 12 points`:''}${tb?' · tie-break':''}</small></span><span class="tot">${tot[c]}</span>
-      <span class="sb-bar"><i style="width:${tot[c]/max*100}%"></i></span></div>`; }).join('')
+      <span class="nm">${esc(c)}<small>${st[c].givers} ${st[c].givers===1?'voter':'voters'}${tw[c]?` · ${tw[c]}× 12 points`:''}${tb?' · tie-break':''}</small>${nt[c].length?`<small style="font-weight:600">${st[c].tot!==tot[c]?`<span class="soft">Votes ${st[c].tot}</span> · `:''}${nt[c].map(n=>`<span style="color:${n.startsWith('+')?'#0E7A4D':'#B0142B'}">${n}</span>`).join(' · ')}</small>`:''}</span><span class="tot">${tot[c]}</span>
+      <span class="sb-bar"><i style="width:${Math.max(0,tot[c])/max*100}%"></i></span></div>`; }).join('')
     : '<p class="soft" style="margin:0">Pick the countries for this show first.</p>';
 }
 /* Bonus points and minus % for one country. Several minus % on the same part add up (20% + 10% = 30%, max 100%). */
@@ -1015,15 +1018,18 @@ function applyAdj(c, P, J, items){
   const mine = (items||[]).filter(x=>x.country===c);
   const pct = of=>Math.min(100, mine.filter(x=>x.type==='pct' && x.of===of).reduce((s,x)=>s+(+x.value||0),0));
   const pp = pct('public'), pj = pct('jury'), pa = pct('all');
-  const P2 = P - Math.round(P*pp/100), J2 = J - Math.round(J*pj/100);
-  const base = P2 + J2, afterAll = base - Math.round(base*pa/100);
   const bonus = mine.filter(x=>x.type==='bonus').reduce((s,x)=>s+(+x.value||0),0);
-  const notes = [];
-  if(pp) notes.push(`−${pp}% public (−${P-P2})`);
+  const P2 = P - Math.round(P*pp/100) + bonus, J2 = J - Math.round(J*pj/100);
+  const base = P2 + J2, afterAll = base - Math.round(base*pa/100);
+  const notes = [], pubNotes = [], juryNotes = [];
+  if(pp) pubNotes.push(`−${pp}% (−${Math.round(P*pp/100)})`);
+  if(bonus) pubNotes.push(`${bonus>0?'+':''}${bonus} bonus`);
+  if(pj) juryNotes.push(`−${pj}% (−${J-J2})`);
+  if(pp) notes.push(`−${pp}% public (−${Math.round(P*pp/100)})`);
   if(pj) notes.push(`−${pj}% jury (−${J-J2})`);
   if(pa) notes.push(`−${pa}% overall (−${base-afterAll})`);
   if(bonus) notes.push(`${bonus>0?'+':''}${bonus} bonus`);
-  return { P:P2, J:J2, total: afterAll + bonus, notes, has: mine.length>0 };
+  return { P:P2, J:J2, total: afterAll, notes, pubNotes, juryNotes, has: mine.length>0 };
 }
 function tallyOverall(pub, jur, poll, eligible, hasJury, roOver, adjItems){
   const ps = collectStats(pub, POINTS, eligible), js = collectStats(jur, POINTS, eligible), ro = roOver || countriesOf(poll);
@@ -1031,12 +1037,12 @@ function tallyOverall(pub, jur, poll, eligible, hasJury, roOver, adjItems){
   const P={}, J={}, A={}; eligible.forEach(c=>{ A[c] = applyAdj(c, ps[c].tot, js[c].tot, items); P[c]=A[c].P; J[c]=A[c].J; });
   const tot = c=>A[c].total;
   const order = eligible.slice().sort((a,b)=>tot(b)-tot(a) || P[b]-P[a] || tieCmp(a,b,ps) || ro.indexOf(a)-ro.indexOf(b));
-  const max = Math.max(1,...order.map(c=>Math.max(tot(c), P[c]+J[c])));
+  const max = Math.max(1,...order.map(c=>Math.max(tot(c), Math.max(0,P[c])+Math.max(0,J[c]))));
   if(!order.length) return '<p class="soft" style="margin:0">Pick the countries for this show first.</p>';
   return `<p class="small soft" style="margin:0 0 6px">${hasJury?'Jury points and public points added together. Ties are broken the ESC way: more public points, then points from more public voters, then more 12s, 10s, 8s and so on, then earlier running order.':'This show has no jury, so this equals the public result.'}</p>` + order.map((c,i)=>{ const t=tot(c), rank=i+1, tb = tieNote(order, tot, i) && t>0;
     return `<div class="sb-row ${i===0&&t>0?'lead':''}"><span class="rk">${rank}</span><span class="fl">${flag(c)}</span>
       <span class="nm">${esc(c)}<small>${hasJury?`Jury ${js[c].tot!==J[c]?js[c].tot+'→':''}${J[c]} · `:''}Public ${ps[c].tot!==P[c]?ps[c].tot+'→':''}${P[c]}${tb?' · tie-break':''}</small>${A[c].notes.length?`<small style="font-weight:600">${A[c].notes.map(n=>`<span style="color:${n.startsWith('+')?'#0E7A4D':'#B0142B'}">${n}</span>`).join(' · ')}</small>`:''}</span><span class="tot">${t}</span>
-      <span class="sb-bar"><i style="width:${hasJury?Math.max(0,J[c])/max*100:0}%;background:var(--pink);float:left"></i><i style="width:${Math.max(0,P[c])/max*100}%;float:left"></i><i style="width:${Math.max(0,t-P[c]-J[c])/max*100}%;background:var(--sun);float:left"></i></span></div>`; }).join('');
+      <span class="sb-bar"><i style="width:${hasJury?Math.max(0,J[c])/max*100:0}%;background:var(--pink);float:left"></i><i style="width:${Math.max(0,P[c])/max*100}%;float:left"></i></span></div>`; }).join('');
 }
 function personRow(v, label, kind){
   const id = kind+':'+v.id;
@@ -1222,11 +1228,11 @@ function renderAdmin(){
   if(!hasJury && S.adminSub==='jury') S.adminSub='public';
   let body = '';
   if(S.adminSub==='overall') body = tallyOverall(pub, jur, t, elig, hasJury);
-  else if(S.adminSub==='public') body = tally(pub, t, elig);
+  else if(S.adminSub==='public') body = tally(pub, t, elig, null, 'public');
   else if(S.adminSub==='jury'){
     const voters = p.juryFrom || [];
     const done = voters.filter(c=>jur.some(v=>v.country===c)).length;
-    body = tally(jur, t, elig) + `<div style="border-top:2.5px solid var(--ink);margin:18px -20px 0;padding:16px 20px 0">
+    body = tally(jur, t, elig, null, 'jury') + `<div style="border-top:2.5px solid var(--ink);margin:18px -20px 0;padding:16px 20px 0">
       <div class="spread"><h3>Jury roll call</h3><b>${done}/${voters.length} voted</b></div>
       <p class="small soft" style="margin:4px 0 6px">In running order. Tap a country that voted to see its points.</p>
       ${voters.map((c,j)=>{ const v = jur.find(x=>x.country===c);
